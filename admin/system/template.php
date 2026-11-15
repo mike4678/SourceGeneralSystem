@@ -21,10 +21,22 @@ function tpl_name_ok($name)
     return is_string($name) && preg_match('/^[A-Za-z0-9_\-]{1,40}$/', $name) === 1 && $name !== '_removed';
 }
 
+/** 读取模板 template.json 里的版本号 */
+function tpl_version($dir)
+{
+    $f = $dir . DIRECTORY_SEPARATOR . 'template.json';
+    if (is_file($f)) {
+        $j = json_decode((string)@file_get_contents($f), true);
+        if (is_array($j) && isset($j['version']) && is_scalar($j['version'])) {
+            return (string)$j['version'];
+        }
+    }
+    return '-';
+}
+
 /** 读取模板元信息 */
 function tpl_meta($dir, $name)
-{
-    $meta = array('name' => $name, 'title' => $name, 'version' => '-', 'author' => '-', 'description' => '');
+{    $meta = array('name' => $name, 'title' => $name, 'version' => '-', 'author' => '-', 'description' => '');
     $file = $dir . DIRECTORY_SEPARATOR . 'template.json';
     if (is_file($file)) {
         $raw = @file_get_contents($file);
@@ -272,7 +284,7 @@ function tpl_run_install_sql($dou, $sqlFile)
  * 安装模板自带的 assets 到站点根目录（同名文件不覆盖，避免冲掉别的模板资源）
  * @return array [copied[], skipped[], error]
  */
-function tpl_install_assets($assetsDir, &$copied, &$skipped)
+function tpl_install_assets($assetsDir, &$copied, &$skipped, array $overwrite = array())
 {
     $copied  = array();
     $skipped = array();
@@ -306,10 +318,13 @@ function tpl_install_assets($assetsDir, &$copied, &$skipped)
         if (!is_dir($destDir) && !@mkdir($destDir, 0755, true)) {
             return '无法创建目录：' . $rel;
         }
-        if (file_exists($dest)) {
+        if (file_exists($dest) && !in_array($rel, $overwrite, true)) {
             // 已存在同名文件：不覆盖、不记录，卸载时也不会误删
             $skipped[] = $rel;
             continue;
+        }
+        if (file_exists($dest) && in_array($rel, $overwrite, true)) {
+            // 本模板上次安装时释放的文件：升级时允许覆盖
         }
         if (!@copy($full, $dest)) {
             return '复制失败：' . $rel;
@@ -324,7 +339,7 @@ function tpl_install_assets($assetsDir, &$copied, &$skipped)
  * 规则：目标已存在则跳过（绝不覆盖系统后台现有页面）；只记录本次真正新写入的文件，卸载时只删这些。
  * @return string 错误信息，空串表示成功
  */
-function tpl_install_admin_files($tplDir, &$copied, &$skipped)
+function tpl_install_admin_files($tplDir, &$copied, &$skipped, array $overwrite = array())
 {
     $copied  = array();
     $skipped = array();
@@ -358,7 +373,7 @@ function tpl_install_admin_files($tplDir, &$copied, &$skipped)
         if (!is_dir($destDir) && !@mkdir($destDir, 0755, true)) {
             return '无法创建后台目录：' . $rel;
         }
-        if (file_exists($dest)) {
+        if (file_exists($dest) && !in_array('admin/' . $rel, $overwrite, true)) {
             // 系统后台已有同名同路径文件：保留系统版本，不覆盖
             $skipped[] = 'admin/' . $rel;
             continue;
@@ -376,7 +391,7 @@ function tpl_install_admin_files($tplDir, &$copied, &$skipped)
  * 规则：目标已存在则跳过（不覆盖系统内核，避免影响其它模板）；只记录新写入的文件
  * @return string 错误信息，空串表示成功
  */
-function tpl_install_kernl_files($tplDir, &$copied, &$skipped)
+function tpl_install_kernl_files($tplDir, &$copied, &$skipped, array $overwrite = array(), $nsPrefix = '')
 {
     $copied  = array();
     $skipped = array();
@@ -410,7 +425,10 @@ function tpl_install_kernl_files($tplDir, &$copied, &$skipped)
         if (!is_dir($destDir) && !@mkdir($destDir, 0755, true)) {
             return '无法创建扩展类目录：' . $rel;
         }
-        if (file_exists($dest)) {
+        /* 本模板自己的命名空间目录（kernl/<模板名>/…）永远归本模板所有，升级时直接覆盖；
+           其它目录（如 kernl/template/xxx.class.php）仅在旧清单记录过时才覆盖 */
+        $ownNs = ($nsPrefix !== '' && strpos($rel, $nsPrefix . '/') === 0);
+        if (file_exists($dest) && !$ownNs && !in_array('kernl/' . $rel, $overwrite, true)) {
             $skipped[] = 'kernl/' . $rel;
             continue;
         }
@@ -686,11 +704,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $target = TPL_ROOT . DIRECTORY_SEPARATOR . $tplName;
+                /* 同名模板已安装：按“升级”处理——旧目录备份到 template/_removed，模板自身目录整体替换，
+                   并把上次安装时释放到站点根/后台/kernl 的同名文件允许被新版本覆盖（不碰其它模板与系统文件） */
+                $upgradeList = array();
+                $upgradeFrom = '';
                 if (file_exists($target)) {
-                    tpl_rmdir($tmpDir);
-                    $msg = '模板 ' . $tplName . ' 已存在，请先卸载或更换名称';
-                    $msgType = 'error';
-                    break;
+                    $oldManifest = tpl_manifest_load($tplName);
+                    $upgradeList = isset($oldManifest['files']) && is_array($oldManifest['files']) ? $oldManifest['files'] : array();
+                    $oldVersion = '';
+                    $oldMetaFile = $target . DIRECTORY_SEPARATOR . 'template.json';
+                    if (is_file($oldMetaFile)) {
+                        $om = json_decode((string)@file_get_contents($oldMetaFile), true);
+                        if (is_array($om) && isset($om['version'])) {
+                            $oldVersion = (string)$om['version'];
+                        }
+                    }
+                    $upgradeFrom = $oldVersion;
+                    $trashDir = TPL_ROOT . DIRECTORY_SEPARATOR . '_removed';
+                    if (!is_dir($trashDir)) {
+                        @mkdir($trashDir, 0755, true);
+                    }
+                    $backup = $trashDir . DIRECTORY_SEPARATOR . $tplName . '_' . date('YmdHis');
+                    if (!@rename($target, $backup)) {
+                        tpl_rmdir($tmpDir);
+                        $msg = '模板 ' . $tplName . ' 升级失败：旧版本目录无法备份（请检查 template/_removed 目录权限）';
+                        $msgType = 'error';
+                        break;
+                    }
                 }
                 if (!tpl_copy_dir($srcRoot, $target)) {
                     tpl_rmdir($tmpDir);
@@ -720,7 +760,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 2) 自动把模板自带 assets/ 解压到站点根目录（同名不覆盖）
                 $assetDir = $target . DIRECTORY_SEPARATOR . 'assets';
                 if (is_dir($assetDir)) {
-                    $copyErr = tpl_install_assets($assetDir, $copiedAssets, $skippedAssets);
+                    $copyErr = tpl_install_assets($assetDir, $copiedAssets, $skippedAssets, $upgradeList);
                     if ($copyErr !== '') {
                         tpl_rmdir($target);
                         tpl_rmdir($tmpDir);
@@ -739,7 +779,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $copiedAdmin = array();
                 $skippedAdmin = array();
                 if (is_dir($target . DIRECTORY_SEPARATOR . 'admin')) {
-                    $adminErr = tpl_install_admin_files($target, $copiedAdmin, $skippedAdmin);
+                    $adminErr = tpl_install_admin_files($target, $copiedAdmin, $skippedAdmin, $upgradeList);
                     if ($adminErr !== '') {
                         foreach ($copiedAdmin as $relAdmin) {
                             @unlink(rtrim(ROOT_PATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relAdmin));
@@ -761,7 +801,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $copiedKernl = array();
                 $skippedKernl = array();
                 if (is_dir($target . DIRECTORY_SEPARATOR . 'kernl')) {
-                    $kernlErr = tpl_install_kernl_files($target, $copiedKernl, $skippedKernl);
+                    $kernlErr = tpl_install_kernl_files($target, $copiedKernl, $skippedKernl, $upgradeList, $tplName);
                     if ($kernlErr !== '') {
                         foreach (array_merge($copiedAdmin, $copiedKernl) as $relNew) {
                             @unlink(rtrim(ROOT_PATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relNew));
@@ -778,9 +818,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                // 3) 记录清单，供卸载时只删本模板装进站点根的文件
+                // 3) 记录清单，供卸载时只删本模板装进站点根的文件（升级时与旧清单合并）
                 tpl_manifest_save($tplName, array(
-                    'files'  => array_merge($copiedAssets, $copiedAdmin, $copiedKernl),
+                    'files'  => array_values(array_unique(array_merge($upgradeList, $copiedAssets, $copiedAdmin, $copiedKernl))),
                     'sql'    => is_file($sqlFile),
                     'assets' => is_dir($assetDir),
                 ));
@@ -789,7 +829,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $dou->OpLog('安装前台模板', '模板名=' . $tplName . '，来源文件=' . $file['name']
                     . $sqlInfo . $assetInfo . $adminInfo . $kernlInfo);
-                $msg = '模板 ' . $tplName . ' 安装成功' . $sqlInfo . $assetInfo . $adminInfo . $kernlInfo . '，可在下方绑定域名或设为默认模板';
+                $msg = '模板 ' . $tplName . ' ' . ($upgradeList !== array() || $upgradeFrom !== '' ? '升级' : '安装') . '成功' . $sqlInfo . $assetInfo . $adminInfo . $kernlInfo
+                    . ($upgradeFrom !== '' ? '（原版本 ' . $upgradeFrom . ' → 新版本 ' . tpl_version($target) . '，旧目录已备份到 template/_removed）' : '')
+                    . '，可在下方绑定域名或设为默认模板';
                 $templates = tpl_list();
             break;
 

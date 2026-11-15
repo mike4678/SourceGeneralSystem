@@ -228,6 +228,18 @@ if ($post && !$installed) {
                     if (!mysqli_query($link, $sql)) {
                         $errors[] = '写入管理员账号失败：' . mysqli_error($link);
                     }
+
+                    // 安装即视为“已完成首次运行”（Is_FirstRun=1），避免装完还被引导去初始化页
+                    mysqli_query($link, "INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES ('Is_FirstRun','1','是否首次运行') ON DUPLICATE KEY UPDATE `value`='1'");
+
+                    // IP 防火墙默认值（关闭 / 黑名单）
+                    mysqli_query($link, "INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES ('ipfw_enable','0','IP防火墙：1 启用') ON DUPLICATE KEY UPDATE `vars`=`vars`");
+                    mysqli_query($link, "INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES ('ipfw_mode','black','IP防火墙：black 黑名单 / white 白名单') ON DUPLICATE KEY UPDATE `vars`=`vars`");
+
+                    // IP 防火墙菜单（幂等）
+                    mysqli_query($link, "INSERT INTO `zd_adminlist` (`t_e`,`m_e`,`table`,`menu`,`url`,`page`,`count`) "
+                        . "SELECT 'system','ipfirewall','安全防御','IP 防火墙','index.php?/system/ipfirewall','system/ipfirewall.php',5 "
+                        . "FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `zd_adminlist` WHERE `t_e`='system' AND `m_e`='ipfirewall')");
                 }
             }
             mysqli_close($link);

@@ -226,8 +226,38 @@ class FrontRouter
         return $default;
     }
 
+    /* 维护模式统一拦截：读系统设置 server_status，管理员（已登录后台）放行 */
+    private function maintenanceBlocked(): bool
+    {
+        if ($this->info('server_status', '0') !== '1') {
+            return false;
+        }
+        if (!headers_sent()) {
+            http_response_code(503);
+            header('Content-Type: text/html; charset=utf-8');
+        }
+        echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<title>网站维护中</title></head>'
+            . '<body style="font-family:system-ui,-apple-system,\'Microsoft YaHei\',sans-serif;background:#f5f6fa;'
+            . 'color:#333;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center">'
+            . '<div style="max-width:520px;padding:40px 32px;text-align:center;background:#fff;border-radius:10px;'
+            . 'box-shadow:0 8px 30px rgba(0,0,0,.08)">'
+            . '<div style="font-size:42px;line-height:1">🛠️</div>'
+            . '<h2 style="margin:16px 0 8px;font-size:22px">网站维护中</h2>'
+            . '<p style="color:#666;line-height:1.8;margin:0">站点正在进行升级维护，请稍后再访问。<br>'
+            . '管理员请登录后台，将「网站状态」切回「正常运行」。</p>'
+            . '</div></body></html>';
+        return true;
+    }
+
     private function render(): void
     {
+        // 网站维护模式：所有前台模板（默认首页 / searchcenter / 其它）统一拦截，管理员会话除外
+        if ($this->maintenanceBlocked()) {
+            return;
+        }
+
         // 命中的模板
         $tplName = $this->bound ? $this->normalizeTemplate((string)$this->bound['template']) : '';
         $dir     = $tplName !== '' ? $this->templateDir($tplName) : '';

@@ -145,7 +145,8 @@ INSERT INTO `zd_adminlist` (`t_e`,`m_e`,`table`,`menu`,`url`,`page`,`count`) VAL
 ('system','log','系统','系统日志','index.php?/system/log','system/content.php',4),
 ('system','info','系统','系统信息','index.php?/system/info','system/info.php',4),
 ('system','database','系统','数据库管理','index.php?/system/database','system/database.php',2),
-('system','template','系统','模板管理','index.php?/system/template','system/template.php',3);
+('system','template','系统','模板管理','index.php?/system/template','system/template.php',3),
+('system','ipfirewall','安全防御','IP 防火墙','index.php?/system/ipfirewall','system/ipfirewall.php',5);
 
 -- ------------------------------------------------------------
 -- 系统默认设置（站点名/版权等在安装向导里会再覆盖）
@@ -174,11 +175,13 @@ INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES
 ('AllowDatabase','system_log;','允许备份/清理的表'),
 ('BackupFilePath','backup','备份目录'),
 ('bind_address','','旧版域名绑定（推荐用 zd_bindaddress）'),
-('Is_FirstRun','1','是否首次运行'),
+('Is_FirstRun','1','是否首次运行（1 表示已完成）'),
 ('defense_csrf','1','CSRF 同源校验'),
 ('defense_xss','1','XSS 关键字拦截'),
 ('defense_wscs','1','请求特征拦截'),
 ('defense_sql','1','SQL 注入特征拦截'),
-('iptable_version','2025410','IP 库版本标记');
+('iptable_version','2025410','IP 库版本标记'),
+('ipfw_enable','0','IP防火墙：1 启用'),
+('ipfw_mode','black','IP防火墙：black 黑名单 / white 白名单');
 
 SET FOREIGN_KEY_CHECKS = 1;

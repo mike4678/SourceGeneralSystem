@@ -310,6 +310,10 @@ $GLOBALS['_G'] = array(
 );
 $_G = $GLOBALS['_G'];
 
+// ---------- IP 防火墙（前台全局拦截；后台/安装/提示页自动跳过） ----------
+require_once __DIR__ . '/IpFirewall.class.php';
+IpFirewall::enforce($db);
+
 register_shutdown_function(function () use ($kernel) {
     try {
         $kernel->getDatabase()->close();
