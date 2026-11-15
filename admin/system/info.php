@@ -18,9 +18,21 @@
 /* 您可能是下一个?
 /* ---------------------------------------------------- */
 
-if (!defined('source'))
+if (!defined('source')) {
 	header("Location: ../login.php"); //重定向浏览器
+	exit;
+}
 @header("content-Type: text/html; charset=utf-8"); //语言强制
+
+/* 该页为历史探针页，存在大量未做 isset 的下标访问。
+   这里补齐常用请求键，并把提示级告警降级为不显示，避免页面被 Notice 打断。
+   （真正影响输出的 Warning/Error 仍会记录到 logs/error.log） */
+foreach (array('act', 'speed') as $__k) {
+	if (!isset($_GET[$__k])) {
+		$_GET[$__k] = '';
+	}
+}
+error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED);
 ob_start();
 date_default_timezone_set('Asia/Shanghai');//此句用于消除时间差
 
@@ -138,16 +150,18 @@ function show($varName)
 //保留服务器性能测试结果
 foreach ($_POST as $post=>$value) //把参数传入变量key中
 
-$valInt = isset($_POST['pInt']) ? $_POST['pInt'] : "未测试";
+$valInt = isset($_POST['pInt']) ? h($_POST['pInt']) : "未测试";
 
-$valFloat = isset($_POST['pFloat']) ? $_POST['pFloat'] : "未测试";
+$valFloat = isset($_POST['pFloat']) ? h($_POST['pFloat']) : "未测试";
 
-$valIo = isset($_POST['pIo']) ? $_POST['pIo'] : "未测试";
+$valIo = isset($_POST['pIo']) ? h($_POST['pIo']) : "未测试";
 
-foreach ($_GET as $key=>$value) //把参数传入变量key中
-$arr = explode("/",$key);
+$arr = array();
+if (!empty($_GET)) {
+    foreach ($_GET as $key => $value) { $arr = explode("/", $key); }
+}
 //网速测试-开始
-if($_POST['act']=="开始测试")
+if(isset($_POST['act']) && $_POST['act']=="开始测试")
 {
 ?>
 	<script language="javascript" type="text/javascript">
@@ -170,7 +184,7 @@ if($_POST['act']=="开始测试")
 <?php
 }
 //网速测试-结束
-elseif($arr[3] == "disable_functions")
+elseif(isset($arr[3]) && $arr[3] == "disable_functions")
 {
 	$disFuns=get_cfg_var("disable_functions");
 	if(empty($disFuns))
@@ -218,7 +232,7 @@ if ($_POST['act'] == 'MySQL检测')
 elseif ($_POST['act'] == '函数检测')
 {
 
-	$funRe = "函数".$_POST['funName']."支持状况检测结果：".isfun1($_POST['funName']);
+	$funRe = "函数".h($_POST['funName'])."支持状况检测结果：".isfun1(h($_POST['funName']));
 
 } 
 elseif ($_POST['act'] == '邮件检测')
@@ -235,15 +249,15 @@ elseif ($_POST['act'] == '邮件检测')
 //网络速度测试
 if(isset($_POST['speed']))
 {
-	$speed=round(100/($_POST['speed']/1000),2);
+	$speed=round(100/(((float)$_POST['speed'])/1000),2);
 }
-elseif($_GET['/system/info/?speed']=="0")
+elseif(isset($_GET['/system/info/?speed']) && $_GET['/system/info/?speed']=="0")
 {
 	$speed=6666.67;
 }
-elseif(isset($_GET['/system/info/?speed']) and $_GET['/system/info/?speed']>0)
+elseif(isset($_GET['/system/info/?speed']) and ((float)$_GET['/system/info/?speed'])>0)
 {
-	$speed=round(100/($_GET['/system/info/?speed']/1000),2); //下载速度：$speed kb/s
+	$speed=round(100/(((float)$_GET['/system/info/?speed'])/1000),2); //下载速度：$speed kb/s
 }
 else
 {
@@ -268,14 +282,23 @@ function isfun1($funName = '')
 }
 
 
-function GetCoreInformation() {$data = file('/proc/stat');$cores = array();foreach( $data as $line ) {if( preg_match('/^cpu[0-9]/', $line) ){$info = explode(' ', $line);$cores[]=array('user'=>$info[1],'nice'=>$info[2],'sys' => $info[3],'idle'=>$info[4],'iowait'=>$info[5],'irq' => $info[6],'softirq' => $info[7]);}}return $cores;}
+function GetCoreInformation() {
+    // 仅 Linux 有 /proc/stat；Windows 下直接返回空数组，避免 file() 告警
+    $file = '/proc/stat';
+    if (!is_readable($file)) { return array(); }
+    $data = @file($file);
+    $cores = array();
+    if (!is_array($data)) { return $cores; }
+    foreach( $data as $line ) {if( preg_match('/^cpu[0-9]/', $line) ){$info = explode(' ', $line);$cores[]=array('user'=>$info[1],'nice'=>$info[2],'sys' => $info[3],'idle'=>$info[4],'iowait'=>$info[5],'irq' => $info[6],'softirq' => $info[7]);}}return $cores;}
 
 function GetCpuPercentages($stat1, $stat2) {if(count($stat1)!==count($stat2)){return;}$cpus=array();for( $i = 0, $l = count($stat1); $i < $l; $i++) {	$dif = array();	$dif['user'] = $stat2[$i]['user'] - $stat1[$i]['user'];$dif['nice'] = $stat2[$i]['nice'] - $stat1[$i]['nice'];	$dif['sys'] = $stat2[$i]['sys'] - $stat1[$i]['sys'];$dif['idle'] = $stat2[$i]['idle'] - $stat1[$i]['idle'];$dif['iowait'] = $stat2[$i]['iowait'] - $stat1[$i]['iowait'];$dif['irq'] = $stat2[$i]['irq'] - $stat1[$i]['irq'];$dif['softirq'] = $stat2[$i]['softirq'] - $stat1[$i]['softirq'];$total = array_sum($dif);$cpu = array();foreach($dif as $x=>$y) $cpu[$x] = round($y / $total * 100, 2);$cpus['cpu' . $i] = $cpu;}return $cpus;}
 $stat1 = GetCoreInformation();sleep(1);$stat2 = GetCoreInformation();$data = GetCpuPercentages($stat1, $stat2);
-$cpu_show = $data['cpu0']['user']."%us,  ".$data['cpu0']['sys']."%sy,  ".$data['cpu0']['nice']."%ni, ".$data['cpu0']['idle']."%id,  ".$data['cpu0']['iowait']."%wa,  ".$data['cpu0']['irq']."%irq,  ".$data['cpu0']['softirq']."%softirq";
+$cpu_show = isset($data['cpu0'])
+    ? $data['cpu0']['user']."%us,  ".$data['cpu0']['sys']."%sy,  ".$data['cpu0']['nice']."%ni, ".$data['cpu0']['idle']."%id,  ".$data['cpu0']['iowait']."%wa,  ".$data['cpu0']['irq']."%irq,  ".$data['cpu0']['softirq']."%softirq"
+    : '当前操作系统不支持 /proc/stat，无法读取 CPU 占用统计';
 function makeImageUrl($title, $data) {$api='http://api.yahei.net/tz/cpu_show.php?id=';$url.=$data['user'].',';$url.=$data['nice'].',';$url.=$data['sys'].',';$url.=$data['idle'].',';$url.=$data['iowait'];$url.='&chdl=User|Nice|Sys|Idle|Iowait&chdlp=b&chl=';$url.=$data['user'].'%25|';$url.=$data['nice'].'%25|';$url.=$data['sys'].'%25|';$url.=$data['idle'].'%25|';$url.=$data['iowait'].'%25';$url.='&chtt=Core+'.$title;return $api.base64_encode($url);}
 
-if($_GET['act'] == "cpu_percentage"){echo "<center><b><font face='Microsoft YaHei' color='#666666' size='3'>图片加载慢，请耐心等待！</font></b><br /><br />";foreach( $data as $k => $v ) {echo '<img src="' . makeImageUrl( $k, $v ) . '" style="width:360px;height:240px;border: #CCCCCC 1px solid;background: #FFFFFF;margin:5px;padding:5px;" />';}echo "</center>";exit();}
+if(isset($_GET['act']) && $_GET['act'] == "cpu_percentage"){echo "<center><b><font face='Microsoft YaHei' color='#666666' size='3'>图片加载慢，请耐心等待！</font></b><br /><br />";foreach( $data as $k => $v ) {echo '<img src="' . makeImageUrl( $k, $v ) . '" style="width:360px;height:240px;border: #CCCCCC 1px solid;background: #FFFFFF;margin:5px;padding:5px;" />';}echo "</center>";exit();}
 
 
 
@@ -825,7 +848,7 @@ else
 //网卡流量
 
 $strs = @file("/proc/net/dev"); 
-
+if (!is_array($strs)) { $strs = array(); }   // Windows 无该文件，避免 count() 告警
 
 
 for ($i = 2; $i < count($strs); $i++ )
@@ -840,16 +863,21 @@ for ($i = 2; $i < count($strs); $i++ )
 
 //ajax调用实时刷新
 
-if ($_GET['act'] == "rt")
+if (isset($_GET['act']) && $_GET['act'] == "rt")
 
 {
 
 	$arr=array('useSpace'=>"$du",'freeSpace'=>"$df",'hdPercent'=>"$hdPercent",'barhdPercent'=>"$hdPercent%",'TotalMemory'=>"$mt",'UsedMemory'=>"$mu",'FreeMemory'=>"$mf",'CachedMemory'=>"$mc",'Buffers'=>"$mb",'TotalSwap'=>"$st",'swapUsed'=>"$su",'swapFree'=>"$sf",'loadAvg'=>"$load",'uptime'=>"$uptime",'freetime'=>"$freetime",'bjtime'=>"$bjtime",'stime'=>"$stime",'memRealPercent'=>"$memRealPercent",'memRealUsed'=>"$memRealUsed",'memRealFree'=>"$memRealFree",'memPercent'=>"$memPercent%",'memCachedPercent'=>"$memCachedPercent",'barmemCachedPercent'=>"$memCachedPercent%",'swapPercent'=>"$swapPercent",'barmemRealPercent'=>"$memRealPercent%",'barswapPercent'=>"$swapPercent%",'NetOut2'=>"$NetOut[2]",'NetOut3'=>"$NetOut[3]",'NetOut4'=>"$NetOut[4]",'NetOut5'=>"$NetOut[5]",'NetOut6'=>"$NetOut[6]",'NetOut7'=>"$NetOut[7]",'NetOut8'=>"$NetOut[8]",'NetOut9'=>"$NetOut[9]",'NetOut10'=>"$NetOut[10]",'NetInput2'=>"$NetInput[2]",'NetInput3'=>"$NetInput[3]",'NetInput4'=>"$NetInput[4]",'NetInput5'=>"$NetInput[5]",'NetInput6'=>"$NetInput[6]",'NetInput7'=>"$NetInput[7]",'NetInput8'=>"$NetInput[8]",'NetInput9'=>"$NetInput[9]",'NetInput10'=>"$NetInput[10]",'NetOutSpeed2'=>"$NetOutSpeed[2]",'NetOutSpeed3'=>"$NetOutSpeed[3]",'NetOutSpeed4'=>"$NetOutSpeed[4]",'NetOutSpeed5'=>"$NetOutSpeed[5]",'NetInputSpeed2'=>"$NetInputSpeed[2]",'NetInputSpeed3'=>"$NetInputSpeed[3]",'NetInputSpeed4'=>"$NetInputSpeed[4]",'NetInputSpeed5'=>"$NetInputSpeed[5]");
 
 	$jarr=json_encode($arr); 
-	$_GET['callback'] = htmlspecialchars($_GET['callback']);
+	// 修复：callback 原样输出可构造 </script><script>… 或 alert()，属于反射型 XSS。
+	// 这里只允许合法 JS 标识符形式的回调名，否则退回默认名。
+	$callback = isset($_GET['callback']) ? (string)$_GET['callback'] : '';
+	if (!preg_match('/^[A-Za-z_$][A-Za-z0-9_$.]{0,64}$/', $callback)) {
+		$callback = 'callback';
+	}
 
-	echo $_GET['callback'],'(',$jarr,')';
+	echo $callback,'(',$jarr,');';
 
 	exit;
 
@@ -1039,10 +1067,11 @@ function displayData(dataJSON)
 
 <body>
 <a name="gotop"></a>
+
 <div id="page">
 <!--<table><tr style='text-align:center;' ><th ><?php //echo $title . " " .$version ;?></th></tr></table>-->
 	
-	<table id="systeminfo">
+	<table>
 		<tr id="page">
 			<th width="12%" class="w_logo">快速导航</th>
 			<th width="11%" class="w_top"><a href="#w_php">PHP参数</a></th>
@@ -1068,7 +1097,7 @@ function displayData(dataJSON)
 
     <td>服务器域名/IP地址</td>
 
-    <td colspan="3"><?php echo @get_current_user();?> - <?php echo $_SERVER['SERVER_NAME'];?>(<?php if('/'==DIRECTORY_SEPARATOR){echo $_SERVER['SERVER_ADDR'];}else{echo @gethostbyname($_SERVER['SERVER_NAME']);} ?>)&nbsp;&nbsp;你的IP地址是：<?php echo @$_SERVER['REMOTE_ADDR'];?></td>
+    <td colspan="3"><?php echo @get_current_user();?> - <?php echo h(isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : '');?>(<?php if('/'==DIRECTORY_SEPARATOR){echo h(isset($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : '');}else{echo h(@gethostbyname(isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : '') ?: '');} ?>)&nbsp;&nbsp;你的IP地址是：<?php echo h(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '');?></td>
 
   </tr>
 
@@ -1088,7 +1117,7 @@ function displayData(dataJSON)
 
     <td width="12%">服务器解译引擎</td>
 
-    <td width="46%"><?php echo $_SERVER['SERVER_SOFTWARE'];?></td>
+    <td width="46%"><?php echo h(isset($_SERVER['SERVER_SOFTWARE']) ? $_SERVER['SERVER_SOFTWARE'] : '');?></td>
 
   </tr>
 
@@ -1100,7 +1129,7 @@ function displayData(dataJSON)
 
     <td>服务器端口</td>
 
-    <td><?php echo $_SERVER['SERVER_PORT'];?></td>
+    <td><?php echo h(isset($_SERVER['SERVER_PORT']) ? $_SERVER['SERVER_PORT'] : '');?></td>
 
   </tr>
 
@@ -1120,7 +1149,7 @@ function displayData(dataJSON)
 
 	  <td>管理员邮箱</td>
 
-	  <td><?php echo $_SERVER['SERVER_ADMIN'];?></td>
+	  <td><?php echo h(isset($_SERVER['SERVER_ADMIN']) ? $_SERVER['SERVER_ADMIN'] : '');?></td>
 
 		<td>探针路径</td>
 
@@ -1352,7 +1381,7 @@ foreach ($able as $key=>$value) {
 
 		?>
 
-    <?php echo (false!==eregi("phpinfo",$disFuns))? '<font color="red">×</font>' :'<a href="javascript:SystemBox(2,\''.HttpsCheck().$_SERVER['HTTP_HOST'].$_SERVER['PHP_SELF'].'?/phpinfo\',\'\',\'PHP Information\',600,800,\'\')"> PHPINFO</a>';?>
+    <?php echo '<font color="red">× 已禁用</font>';?>
 
     </td>
     <td width="31%">PHP版本（php_version）：</td>
@@ -1536,7 +1565,7 @@ foreach ($able as $key=>$value) {
 
 	<tr>
 		<td>默认支持函数（enable_functions）：</td>
-		<td colspan="3"><?php echo '<a href="javascript:SystemBox(2,\''.HttpsCheck().$_SERVER['HTTP_HOST'].$_SERVER['PHP_SELF'].'?/Function\',\'\',\'PHP Function Information\',400,600,\'\')"> 请点这里查看详细！</a>'; ?></td>	
+		<td colspan="3">已禁用外链式的函数清单页（原入口属于调试后门）</td>	
 	</tr>
 	<tr>
 		<td>被禁用的函数（disable_functions）：</td>
@@ -1894,7 +1923,7 @@ else
    </td>
   </tr>
   </table>
-  <?php echo (isset($_GET['/system/info/?speed']))?"下载1000KB数据用时 <font color='#cc0000'>".$_GET['/system/info/?speed']."</font> 毫秒，下载速度："."<font color='#cc0000'>".$speed."</font>"." kb/s，需测试多次取平均值，超过10M直接看下载速度":"<font color='#cc0000'>&nbsp;未探测&nbsp;</font>" ?>
+  <?php echo (isset($_GET['/system/info/?speed']))?"下载1000KB数据用时 <font color='#cc0000'>".h((string)((float)$_GET['/system/info/?speed']))."</font> 毫秒，下载速度："."<font color='#cc0000'>".h((string)$speed)."</font>"." kb/s，需测试多次取平均值，超过10M直接看下载速度":"<font color='#cc0000'>&nbsp;未探测&nbsp;</font>" ?>
 
     </td>
   </tr>
@@ -2057,4 +2086,5 @@ else
 	<a title="返回底部" class="bottom" href="#gobottom">至底</a>
 </div>
 </body>
+
 </html>

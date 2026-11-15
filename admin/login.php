@@ -1,71 +1,166 @@
 <?php 
+require("../kernl/Init.php"); //初始化基础参数
 
-$_G['SYSTEM']['PATH'] = str_replace(strtolower('admin/login.php'), '', str_replace('\\', '/', strtolower(__FILE__)));
-require($_G['SYSTEM']['PATH'] . "kernl/Init.php"); //初始化基础参数
+//判断是否初次使用（安装页在安装完成后会被重命名，这里做存在性判断，避免死循环跳转）
+if($dou -> Info('Is_FirstRun') == '0')
+{
+	$installPage = 'First.php';
+	if (!file_exists(dirname(__FILE__) . '/First.php')) {
+		$installPage = '15f#ir$st.php';
+	}
+	if (file_exists(dirname(__FILE__) . '/' . $installPage)) {
+		header("Location: " . rawurlencode($installPage));
+		exit;
+	}
+}
 
 //判断之前的登陆状态
 $state = $dou -> AccountState();
-if ($state != 'Access denied') 
+if ($state != 'Access denied')
 {
-	header("Location: admin.php"); //重定向浏览器到播放界面
+	header("Location: index.php"); //重定向浏览器到播放界面
+	exit;
 }
 
 //基础网页内容
-$var = '<div class="login_m">
-			<div class="login_padding login_title">
-	  			<div align="center"><strong>'.$dou -> Info('corp').'中央认证系统</strong></div>
-			</div>
-			<div id="login_boder" class="login_boder">
-				<div class="login_padding">
-					<label>
-						<h2>用户名</h2>
-						<input type="hidden" id="return" name="return" value="'.$_GET['ref'].'">
-						<input type="text" id="username" name="username" class="txt_input txt_input2" >
-					</label>
-					<label>
-						<h2>密码</h2>
-						<input type="password" name="password" id="password" class="txt_input" >
-					</label>
-					<label id=\'code\'>
-						<h2>验证码</h2>
-						<input type="text" id="vaildcode" name="vaildcode" class="txt_input txt_input2" style=\'width: 235px; height: 38px;\'>
-						<img src = \'code.php\' id=\'showcode\' onclick=\'GetCode();\' style=\'top: -5px;\'>
-					</label>
-					<p class="forgot"></p>
-					<div id="rem_sub" class="rem_sub" style=\'margin-top: -10px;\'>
-						<div class="rem_sub_l">
-							<input type="checkbox" name="save_me" id="save_me">
-							<label for="checkbox">记住登陆信息</label>
-						</div>
-						<label>
-							<input type="submit" class="sub_button" name="button" id="button" value="登录" style="opacity: 0.7;">
-						</label>
-					</form>
-					</div>
-				</div>
-			</div>
-		</div>
-		<div id=\'corp\' align="center"><strong>'.$dou -> Info('bottom').'</strong></div>';
+$ref = isset($_GET['ref']) ? (string)$_GET['ref'] : '';
+$ref = preg_replace('/[^\p{Han}\p{Latin}\p{N}_\-\/.&=]/u', '', $ref);
+if (strpos($ref, '//') !== false || strpos($ref, '..') !== false || strpos($ref, '://') !== false) {
+	$ref = '';
+}
+
+$var = $dou -> LoadingBingBackground() . '<div class="login-page">
+  <div class="login-container">
+    <div class="login-form"> <a class="brand"><span class="brand-text">&nbsp&nbsp&nbsp&nbsp&nbsp'. h($dou -> Info('corp')).'后台管理系统</span> </a>
+      <div class="form-login">
+        <div class="input-container">
+          <div class="input-group user-icon">
+	  <input type="hidden" id="return" name="return" value="'.h($ref).'">
+            <input class="cbi-input-user" id="cbi-input-user" type="text" name="luci_username" value="admin">
+            <label class="border" for="cbi-input-user"></label>
+          </div>
+          <div class="input-group pass-icon">
+            <input class="cbi-input-password" id="cbi-input-password" type="password" name="luci_password">
+            <label class="border" for="cbi-input-password"></label>
+          </div>
+                          <div class="input-group user-icon" id="code">
+            <input class="cbi-input-user" id="vaildcode" type="text" name="vaildcode" style="width:80%;height:30px;display:inline"><img src="code.php" id="showcode" onclick="GetCode();">
+          </div>
+            <div class="rem_sub" id="rem_sub" style=\'margin-top: -10px;\'>
+		<input type="checkbox" name="save_me" id="save_me">
+		<label for="checkbox">记住登陆信息</label>
+	</div>
+        </div>
+        <div>
+          <input type="submit" value="登录" class="cbi-button cbi-button-apply sub_button">
+        </div>
+      </div>
+      <script type="text/javascript">
+				var input = document.getElementsByName(\'luci_password\')[0];
+				if (input)
+					input.focus();</script>    <footer>
+      <div> <a class="luci-link">'.h($dou -> Info('bottom')).'</a></div>
+    </footer> 
+</div></div></div>';
 	
 
 //判断登陆失败次数，后台增加设置尝试次数，超过则跳转到错误页，超过3次则加载验证码
 ?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html lang="zh-cn">
 <head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<title><?php $dou -> Info('corp'); ?>后台管理系统</title>
-<link href="../css/style.css" rel="stylesheet" type="text/css">
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title><?php echo h($dou -> Info('corp')); ?>后台管理系统</title>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
+<meta name="format-detection" content="telephone=no, email=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="x5-fullscreen" content="true">
+<meta name="full-screen" content="yes">
+<meta name="x5-page-mode" content="app">
+<meta name="browsermode" content="application">
+<meta name="msapplication-tap-highlight" content="no">
+<meta name="msapplication-TileColor" content="#5e72e4">
+<link rel="manifest" href="../images/icon/manifest.json" crossorigin="use-credentials">
+<meta name="msapplication-TileColor" content="#5e72e4">
+<meta name="msapplication-TileImage" content="../images/icon/ms-icon-144x144.png">
+<meta name="theme-color" content="#5e72e4">
+<link rel="stylesheet" href="../css/cascade.css">
+<script src="../js/jquery.min.js"></script>
 <script src="../js/global.js"></script>
 <script src="../js/jquery-1.8.3.min.js"></script>
 <script src="../js/artDialog.js?skin=default"></script>	
-<script src="../js/iframeTools.js"></script>	
+<script src="../js/iframeTools.js"></script>
 </head>
+
 <body class="login">
 <?php echo $var; ?>
 <script>
-eval(function(p,a,c,k,e,r){e=function(c){return c.toString(36)};if('0'.replace(0,e)==0){while(c--)r[e(c)]=k[c];k=[function(e){return r[e]||e}];e=function(){return'[124-9a-df-t]'};c=1};while(c--)if(k[c])p=p.replace(new RegExp('\\b'+e(c)+'\\b','g'),k[c]);return p}('$("#login_boder").bind("keydown",5(e){1 6=e||h.c;1 2=6.keyCode||6.which||6.charCode;4(2==13){$(".i").j()}});$(5(){$(".i").on(\'j\',5(c){c.preventDefault();1 d=$(\'#k\').7();1 f=$(\'#l\').7();1 2=$(\'#vaildcode\').7();1 m=$(\'#save_me\').prop(\'checked\');1 n=$(\'#8\').7();4(d==\'\'){9(3,\'错误：用户名不能为空！\');a();8 g}4(f==\'\'){9(3,\'错误：密码不能为空！\');a();8 g}4(Vaild==true){4(2==\'\'){9(3,\'错误：验证码不能为空！\');a();8 g}}$.ajax({url:\'login_check.o\',type:\'POST\',dataType:\'json\',data:{k:d,l:f,2:2,save:m},beforeSend:5(){$(\'#p\').q("r",\'正在登录...\')},success:5(b){1 errcode=b.s;1 t=b.message;4(b.s==0){h.location.href="admin.o?"+n}else{9(3,t);a();$(\'#p\').q("r",\'登录\')}}})})});',[],30,'|var|code||if|function|theEvent|val|return|SystemBox|GetCode|res|event|user||pass|false|window|sub_button|click|username|password|saveme|ref|php|button|attr|value|status|errmessage'.split('|'),0,{}))	
+$(function(){
+	$(".sub_button").on('click',  function(event) {
+		event.preventDefault();
+		var user = $('#cbi-input-user').val();
+		var pass = $('#cbi-input-password').val();
+		var code = $('#vaildcode').val();
+		var saveme = $('#save_me').prop('checked');
+		var ref = $('#return').val();
+		
+		if(user == ''){
+			SystemBox(3,'用户名不能为空！'); 
+			return false;
+		}
+		if(pass == ''){
+			SystemBox(3,'密码不能为空！'); 
+			return false;
+		}
+		if(Vaild == true){
+			if(code == ''){
+				SystemBox(3,'验证码不能为空！'); 
+				return false;
+			}
+		}
+		$.ajax({
+			url: 'login_check.php',
+			type: 'POST',
+			dataType: 'json',
+			data: {username: user,password: pass,code: code,save: saveme},
+			beforeSend: function(){
+				$('#button').attr("value",'正在登录...');
+			},
+			success: function(res){
+				var errcode = res.status;
+				var errmessage = res.message;
+				if(res.status == 0){ //登录成功
+					window.location.href="index.php?" + ref;
+				}else{
+					SystemBox(3,errmessage);
+					GetCode();
+					$('#button').attr("value",'登录');
+				}
+			}
+		});
+	});
+});
 </script>	
+      <script type="text/javascript">
+				var input = document.getElementsByName('luci_password')[0];
+				if (input)
+					input.focus();</script> 
+    </div>
+  </div>
+</div>
+<script>
+	var luciLocation = [];
+	var winHeight = $(window).height();
+	$(window).resize(function () {
+		var winWidth = $(window).width()
+		if(winWidth < 600){
+			var newHeight = $(this).height();
+			var keyboradHeight = newHeight - winHeight;
+			$(".ftc").css("bottom", keyboradHeight + 30);
+		}
+	})
+</script>
 </body>
 </html>
 <?php 

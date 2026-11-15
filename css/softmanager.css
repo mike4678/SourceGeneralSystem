@@ -1,0 +1,67 @@
+/* softmanager 模板样式（安装时自动释放到站点根 /css/softmanager.css） */
+.soft-logo {
+    display: inline-block;
+    width: 42px;
+    height: 42px;
+    margin-right: 10px;
+    vertical-align: middle;
+    border-radius: 6px;
+    background: #f2f4f7;
+    object-fit: contain;
+    border: 1px solid #e6e9ef;
+}
+.soft-logo-empty {
+    display: inline-block;
+    width: 42px;
+    height: 42px;
+    margin-right: 10px;
+    vertical-align: middle;
+    border-radius: 6px;
+    background: #f2f4f7;
+    border: 1px solid #e6e9ef;
+    text-align: center;
+    line-height: 42px;
+    color: #b9c0cc;
+    font-size: 18px;
+}
+.soft-detail-btn {
+    display: block;
+    margin: 0 auto 4px;
+    color: #3b8cff;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+}
+.sm-detail {
+    display: block;
+    font-size: 13px;
+    color: #333;
+    max-height: 400px;
+    overflow: auto;
+    padding: 2px 4px;
+    width: 720px;
+    max-width: 100%;
+    text-align: left;
+    box-sizing: border-box;
+}
+.sm-detail-row { margin-bottom: 8px; line-height: 1.7; }
+.sm-detail-label { display: inline-block; min-width: 64px; color: #888; }
+.sm-detail-intro {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #f7f9fc;
+    border: 1px solid #eef1f6;
+    border-radius: 4px;
+    padding: 8px;
+    margin-top: 4px;
+}
+.sm-shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sm-shots img {
+    width: 150px;
+    height: 100px;
+    object-fit: contain;
+    border: 1px solid #e6e9ef;
+    border-radius: 4px;
+    cursor: pointer;
+    background: #f2f4f7;
+}

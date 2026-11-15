@@ -25,18 +25,12 @@ function LoginStatus(value)
 	if(value == 1) //Normal
 	{
 		document.getElementById("code").style='display:none;';
-		document.getElementById("login_boder").style.backgroundImage="url(../images/login_m_bg.png)";
-		document.getElementById("login_boder").style.height='302px';
 		document.getElementById("rem_sub").style='margin-top: 0px;';
-		document.getElementById("corp").style='margin-top: 0px;';
 		
 	} else if(value == 2) {
 		
 		document.getElementById("code").style='';
-		document.getElementById("login_boder").style.backgroundImage="url(../images/logincode_m_bg.png)";
-		document.getElementById("login_boder").style.height='350px';
 		document.getElementById("rem_sub").style='margin-top: -10px;';
-		document.getElementById("corp").style='margin-top: 60px;';
 	}
 	
 }
@@ -103,11 +97,13 @@ function StatusEdit(value,fvalue,svalue)
 	//svalue 为1执行
 	if(value == 0)
 	{
-		document.getElementById(fvalue).className = "button active";
+		document.getElementById(fvalue).checked = "checked";
+		console.log('Checked Select is Change To ' + fvalue);
 		
 	} else {
 		
-		document.getElementById(svalue).className = "button active";
+		document.getElementById(svalue).checked = "checked";
+		console.log('Checked Select is Change To ' + svalue);
 		
 	}
 	
@@ -122,5 +118,42 @@ function Tips(data) //名单提示信息
 	} else { 
 		
 		document.getElementsByName("info")[0].innerHTML='&nbsp;&nbsp;&nbsp;黑名单：不允许特定IP访问&nbsp;';
+	}
+}
+
+function selectAllDels()
+{
+	var allCheckBoxs = document.getElementsByName("id[]");
+	var desc = document.getElementById("checkall");
+	var selectOrUnselect=false;
+	for(var i = 0; i < allCheckBoxs.length; i ++ )
+	{
+		if(allCheckBoxs[i].checked)
+		{
+			selectOrUnselect=true;
+			break;
+		}
+	}
+	if (selectOrUnselect)
+	{
+		_allUnchecked(allCheckBoxs);	
+	}else {
+		_allchecked(allCheckBoxs);
+	}
+}
+
+function _allchecked(allCheckBoxs)
+{
+	for(var i = 0; i < allCheckBoxs.length; i ++ )
+	{
+		allCheckBoxs[i].checked = true;
+	}
+}
+
+function _allUnchecked(allCheckBoxs)
+{
+	for(var i = 0; i < allCheckBoxs.length; i ++ )
+	{
+		allCheckBoxs[i].checked = false;
 	}
 }

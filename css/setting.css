@@ -60,9 +60,22 @@ body {
 fieldset {
 	border: medium none !important;
 	margin: 0 0 10px;
-	min-width: 100%;
+	min-width: 50%;
 	padding: 0;
-	width: 100%;
+	width: 50%;
+}
+
+.fields{
+	border: medium none !important;
+	position:absolute;
+	left:100px;
+	top:25px;
+	margin: 0 0 10px;
+	min-width: 50%;
+	padding: 0;
+	width: 50%;
+	
+	
 }
 
 #contact input[type="text"], #contact input[type="email"], #contact input[type="tel"], #contact input[type="url"], #contact textarea {

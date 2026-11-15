@@ -1,137 +1,184 @@
-/*
-Navicat MySQL Data Transfer
+-- ------------------------------------------------------------
+-- Source 后台管理系统 · 安装用基础库结构（不含任何模板的表）
+-- 由安装向导 install/index.php 自动导入，字符集统一 utf8mb4
+-- ------------------------------------------------------------
 
-Source Server         : localhost
-Source Server Version : 50045
-Source Host           : localhost:3306
-Source Database       : music
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
 
-Target Server Type    : MYSQL
-Target Server Version : 50045
-File Encoding         : 65001
+-- ---------- 管理员账号 ----------
+DROP TABLE IF EXISTS `zd_admin_user`;
+CREATE TABLE `zd_admin_user` (
+  `username` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `password` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `lastip`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
+  `lasttime` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
-Date: 2017-07-06 13:45:08
-*/
+-- ---------- 后台菜单 ----------
+DROP TABLE IF EXISTS `zd_adminlist`;
+CREATE TABLE `zd_adminlist` (
+  `t_e`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `m_e`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `table` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `menu`  text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `url`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `page`  text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `count` int(11) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
-SET FOREIGN_KEY_CHECKS=0;
+-- ---------- 域名 → 模板绑定 ----------
+DROP TABLE IF EXISTS `zd_bindaddress`;
+CREATE TABLE `zd_bindaddress` (
+  `address`       varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `id`            int(11) NOT NULL AUTO_INCREMENT,
+  `template_path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `bind_params`   varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '',
+  `备注`          varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_address` (`address`) USING BTREE
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
--- ----------------------------
--- Table structure for `adminlist`
--- ----------------------------
-DROP TABLE IF EXISTS `adminlist`;
-CREATE TABLE `adminlist` (
-  `t_e` text NOT NULL,
-  `m_e` text NOT NULL,
-  `table` text NOT NULL,
-  `menu` text NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ---------- 软件管家/模板共用的配置表（结构保留，数据为空） ----------
+DROP TABLE IF EXISTS `zd_config`;
+CREATE TABLE `zd_config` (
+  `versionnumber` varchar(255) DEFAULT NULL COMMENT '主版本号',
+  `Forcedupdate` int(11) DEFAULT NULL COMMENT '强制更新',
+  `Downloadlink` text COMMENT '下载地址',
+  `Updatetime` text COMMENT '更新时间',
+  `Updatecontent` text COMMENT '更新内容',
+  `AnnouncementContent` text COMMENT '公告',
+  `Nversion` text COMMENT '子版本号',
+  `UpdateDownloadLink` text COMMENT '更新包下载地址',
+  `softwarelogo` mediumblob COMMENT 'Logo',
+  `ClientVerification` varchar(1) DEFAULT NULL,
+  `ClientVerificationType` varchar(1) DEFAULT NULL,
+  `ClientVerificationData` varchar(9000) DEFAULT NULL,
+  `ClientVerificationVersion` varchar(255) DEFAULT NULL,
+  `Mobile_MainVersion` varchar(255) DEFAULT NULL,
+  `Mobile_SecondVersion` varchar(255) DEFAULT NULL,
+  `Mobile_Downloadlink` text,
+  `LicenseAgreement` text,
+  `PrivacyPolicy` text,
+  `ipFirewall_Control` int(1) DEFAULT NULL,
+  `ipFirewall_Mode` int(1) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- ----------------------------
--- Table structure for `admin_user`
--- ----------------------------
-DROP TABLE IF EXISTS `admin_user`;
-CREATE TABLE `admin_user` (
-  `username` text NOT NULL,
-  `password` text NOT NULL,
-  `lastip` text,
-  `lasttime` text
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ---------- 后台列表页配置（模板安装时写入自己的行） ----------
+DROP TABLE IF EXISTS `zd_content_data`;
+CREATE TABLE `zd_content_data` (
+  `list`       text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '对应菜单项',
+  `list_name`  text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '列表标题',
+  `script`     text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '页面里的脚本',
+  `table_head` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '列表顶部',
+  `table`      text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '列表内容'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
--- ----------------------------
--- Table structure for `menu_list`
--- ----------------------------
-DROP TABLE IF EXISTS `menu_list`;
-CREATE TABLE `menu_list` (
-  `list` text NOT NULL,
-  `url` text NOT NULL,
-  `table` text NOT NULL,
-  `page` text,
-  `count` int(11) default NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ---------- 图片数据 ----------
+DROP TABLE IF EXISTS `zd_imgdata`;
+CREATE TABLE `zd_imgdata` (
+  `id`         int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `type`       int(11) NOT NULL DEFAULT 0 COMMENT '0为logo图片 1为运行截图',
+  `data`       mediumblob COMMENT '图片二进制',
+  `querycode`  varchar(64) DEFAULT NULL COMMENT '图片随机查询码',
+  `softwareid` int(11) NOT NULL DEFAULT 0 COMMENT '所属软件ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_q` (`softwareid`,`querycode`,`type`)
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- ----------------------------
--- Table structure for `music_list`
--- ----------------------------
-DROP TABLE IF EXISTS `music_list`;
-CREATE TABLE `music_list` (
-  `id` int(11) unsigned NOT NULL auto_increment,
-  `music_name` text NOT NULL,
-  `singer_name` text,
-  `address` text NOT NULL,
-  `access` int(11) NOT NULL,
-  `link` int(11) NOT NULL,
-  `upload_time` text NOT NULL,
-  `lrc_path` text,
-  PRIMARY KEY  (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8;
+-- ---------- 软件库 ----------
+DROP TABLE IF EXISTS `zd_software`;
+CREATE TABLE `zd_software` (
+  `id`             int(11) NOT NULL AUTO_INCREMENT,
+  `softname`       varchar(255) NOT NULL COMMENT '软件名',
+  `version`        text NOT NULL COMMENT '软件版本',
+  `size`           bigint(20) NOT NULL DEFAULT 0 COMMENT '容量(单位kb)',
+  `synopsis`       text,
+  `updatetime`     text NOT NULL COMMENT '更新时间',
+  `logotype`       int(1) DEFAULT NULL COMMENT 'Logo类型，0为本地源 1为外部链接',
+  `logodata`       text COMMENT 'Logo数据，为1时该值为外部网址',
+  `hash`           text COMMENT '软件hash值',
+  `run`            text COMMENT '可执行程序名',
+  `type`           text,
+  `introduce`      text NOT NULL,
+  `downloadtype`   int(11) NOT NULL DEFAULT 0 COMMENT '下载类型，0为本地源，1为外部链接',
+  `downloadaddr`   text COMMENT '下载地址，下载类型为1时生效',
+  `runpictype`     int(1) DEFAULT NULL COMMENT '运行截图，0为本地源，1为外部链接',
+  `remark`         text COMMENT '标识符',
+  `runpic`         text COMMENT '运行截图',
+  `nowrunfile`     text COMMENT '预执行文件',
+  `updateinfo`     text,
+  `downloadcount`  bigint(20) DEFAULT 0,
+  `softwaretype`   varchar(255) NOT NULL DEFAULT 'pc',
+  PRIMARY KEY (`id`),
+  KEY `idx_id` (`id`),
+  KEY `idx_softname` (`softname`)
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
--- ----------------------------
--- Table structure for `system_log`
--- ----------------------------
-DROP TABLE IF EXISTS `system_log`;
-CREATE TABLE `system_log` (
-  `id` int(11) NOT NULL,
-  `method` text,
-  `ip` text NOT NULL,
-  `data` text NOT NULL,
-  `addr` text NOT NULL,
-  `time` text NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ---------- 操作日志 ----------
+DROP TABLE IF EXISTS `zd_system_log`;
+CREATE TABLE `zd_system_log` (
+  `id`     int(11) NOT NULL AUTO_INCREMENT,
+  `method` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
+  `ip`     text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `data`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `addr`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `time`   text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
--- ----------------------------
--- Table structure for `system_setting`
--- ----------------------------
-DROP TABLE IF EXISTS `system_setting`;
-CREATE TABLE `system_setting` (
-  `vars` text NOT NULL,
-  `value` text NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ---------- 系统设置 ----------
+DROP TABLE IF EXISTS `zd_system_setting`;
+CREATE TABLE `zd_system_setting` (
+  `vars`  varchar(768) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `value` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `备注`  text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
+  UNIQUE KEY `idx_vars_unique` (`vars`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 
--- ----------------------------
--- Table structure for `table_list`
--- ----------------------------
-DROP TABLE IF EXISTS `table_list`;
-CREATE TABLE `table_list` (
-  `table` text NOT NULL,
-  `class` text,
-  `Index` text NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- ------------------------------------------------------------
+-- 默认后台菜单（只含系统本身；模板安装时自行注册所属菜单）
+-- ------------------------------------------------------------
+INSERT INTO `zd_adminlist` (`t_e`,`m_e`,`table`,`menu`,`url`,`page`,`count`) VALUES
+('start','index','系统','关于','index.php','system/main.php',5),
+('system','setting','系统','系统设置','index.php?/system/setting','system/system.php',2),
+('system','log','系统','系统日志','index.php?/system/log','system/content.php',4),
+('system','info','系统','系统信息','index.php?/system/info','system/info.php',4),
+('system','database','系统','数据库管理','index.php?/system/database','system/database.php',2),
+('system','template','系统','模板管理','index.php?/system/template','system/template.php',3);
 
--- ----------------------------
--- Records of adminlist
--- ----------------------------
-INSERT INTO `adminlist` VALUES ('start', 'index', '系统', '关于');
-INSERT INTO `adminlist` VALUES ('system', 'setting', '系统', '系统设置');
-INSERT INTO `adminlist` VALUES ('system', 'log', '系统', '系统日志');
-INSERT INTO `adminlist` VALUES ('system', 'info', '系统', '系统信息');
-INSERT INTO `adminlist` VALUES ('system', 'database', '系统', '数据库管理');
-INSERT INTO `adminlist` VALUES ('system', 'music', '系统', '音乐管理');
+-- ------------------------------------------------------------
+-- 系统默认设置（站点名/版权等在安装向导里会再覆盖）
+-- ------------------------------------------------------------
+INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES
+('server_status','0','维护开关：1 关闭前台'),
+('corp','Source','站点公司/版权主体'),
+('name','Source 后台管理系统','站点名称'),
+('version','1.0.0','系统版本号'),
+('logo','../images/main.png','后台 Logo'),
+('bottom','Copyright © 2001-2029 Source. All Rights Reserved.','前台底部版权'),
+('server_infomaction','The system is under maintenance. Please visit later.<br>','维护提示'),
+('upload_size','29','上传大小上限（MB）'),
+('encrypted','source','密码加密盐值（勿随意修改）'),
+('bugreport','2','错误上报级别'),
+('reportaddress','','错误上报地址'),
+('pagedisplay','20','列表默认每页条数'),
+('index_status','0','首页状态'),
+('index_page','/template/default/index.php','默认前台模板入口'),
+('index_page_all','','备用首页配置'),
+('update_status','custom','更新模式'),
+('system_table','系统','左侧菜单分组'),
+('upload_frame','system;png、jpg、gif;../../images/|module;zip;../../module/|softlogo;png;../../images/|program;zip;../../file/|logoview;png、ico;../../file/| imgview;png、jpg、bmp;../../file/|','上传白名单与目录'),
+('MaxCount','4','登录失败最大次数'),
+('VaildCode','1','是否开启验证码：0 开启'),
+('AllowDatabase','system_log;','允许备份/清理的表'),
+('BackupFilePath','backup','备份目录'),
+('bind_address','','旧版域名绑定（推荐用 zd_bindaddress）'),
+('Is_FirstRun','1','是否首次运行'),
+('defense_csrf','1','CSRF 同源校验'),
+('defense_xss','1','XSS 关键字拦截'),
+('defense_wscs','1','请求特征拦截'),
+('defense_sql','1','SQL 注入特征拦截'),
+('iptable_version','2025410','IP 库版本标记');
 
--- ----------------------------
--- Records of menu_list
--- ----------------------------
-INSERT INTO `menu_list` VALUES ('关于', 'admin.php', '系统', 'system/main.php', '0');
-INSERT INTO `menu_list` VALUES ('系统信息', 'admin.php?/system/info', '系统', 'system/info.php', '4');
-INSERT INTO `menu_list` VALUES ('系统日志', 'admin.php?/system/log', '系统', 'system/SysLog.php', '5');
-INSERT INTO `menu_list` VALUES ('系统设置', 'admin.php?/system/setting', '系统', 'system/system.php', '1');
-INSERT INTO `menu_list` VALUES ('音乐管理', 'admin.php?/system/music', '系统', 'system/music.php', '3');
-INSERT INTO `menu_list` VALUES ('数据库管理', 'admin.php?/system/database', '系统', 'system/database.php', '2');
-
--- ----------------------------
--- Records of system_setting
--- ----------------------------
-INSERT INTO `system_setting` VALUES ('server_status', '0');
-INSERT INTO `system_setting` VALUES ('corp', 'Source');
-INSERT INTO `system_setting` VALUES ('version', '1.0.1');
-INSERT INTO `system_setting` VALUES ('logo', 'images/logo.png');
-INSERT INTO `system_setting` VALUES ('name', '音乐分享系统');
-INSERT INTO `system_setting` VALUES ('upload_size', '10');
-INSERT INTO `system_setting` VALUES ('upload_name', 'mp3');
-INSERT INTO `system_setting` VALUES ('bottom', 'Copyright © 2001-2022 Source. All Rights Reserved.');
-INSERT INTO `system_setting` VALUES ('server_infomaction', 'The system is under maintenance. Please visit later.<br>');
-INSERT INTO `system_setting` VALUES ('encrypted', 'music.csource.com.cn');
-
--- ----------------------------
--- Records of table_list
--- ----------------------------
-INSERT INTO `table_list` VALUES ('系统', 'icon-cog', 'admin.php');
+SET FOREIGN_KEY_CHECKS = 1;

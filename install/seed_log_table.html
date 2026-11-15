@@ -1,0 +1,7 @@
+﻿<tr><td><input type='checkbox' value='{id}' name='id[]' style="display: inline-block;*display: inline;vertical-align: middle;
+
+margin: 0;padding: 0;width: 18px;
+
+height: 18px;border: none;cursor: pointer;
+
+"></td><td class="mailbox-name">&nbsp;&nbsp;{method}</td><td align=center class="mailbox-name"><a href='javascript:info("{data}<br/>操作IP：{ip^&ipdata}&nbsp;&nbsp;操作时间：{time}")'>点击查看</td><td style='text-align:center' class="mailbox-name">{ip^&ipdata}</td><td class="mailbox-name">{time}</td><td class="mailbox-name">&nbsp;<a class='btn btn-xs waves-effect waves-light' href='#' onclick="javascript:Del('$_SERVER[PHP_SELF]?$_SERVER[QUERY_STRING]/id{id} ')">删除</a></td></tr>

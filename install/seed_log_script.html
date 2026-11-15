@@ -1,0 +1,31 @@
+﻿function Del(addr) 
+
+{
+
+	art.dialog.confirm('你确定要删除这条消息吗？', function () {
+
+		window.location.href='http://' + window.location.host + addr;
+
+		//art.dialog.content('http://' + window.location.host + addr);// 填充对话框内容
+
+		//art.dialog.open('http://' + window.location.host + addr)
+
+		//myDialog.dialog.close();
+
+    //art.dialog.tips('执行确定操作');
+
+}, function () {
+
+	art.dialog.close();
+
+    art.dialog.tips('操作被用户取消！');
+
+});
+
+}
+
+
+
+function info(message) {
+
+		art.dialog.tips(message,10);}
