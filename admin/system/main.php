@@ -7,6 +7,9 @@ if (!defined('source')) {
     header("Location: ../login.php");
     exit;
 }
+$sysVersion = trim((string)$dou->Info('version', '1.0.0'));
+if ($sysVersion === '') { $sysVersion = '1.0.0'; }
+$lastUpdate = trim((string)$dou->Info('update_last_time', ''));
 ?>
 <div class="row">
 	<div class="col-lg-4 col-md-6 col-xs-12">
@@ -34,12 +37,16 @@ if (!defined('source')) {
                       <td><?php echo h(isset($_SERVER['PROCESSOR_IDENTIFIER']) ? $_SERVER['PROCESSOR_IDENTIFIER'] : '未知'); ?></td>
                     </tr>
                     <tr><td align="right">程序语言：</td><td>PHP(<?php echo h(PHP_VERSION); ?>)</td>
-                      <td align="right">系统版本:</td>
-                      <td><?php echo h((string)$dou->Info('version')); ?>&nbsp;&nbsp;( 最新版本：<?php echo h((string)$dou->CheckUpdate()); ?> )</td>
+                      <td align="right">系统版本：</td>
+                      <td>
+                          <a href="index.php?/system/update" title="打开版本更新页，检查并安装新版本"
+                             style="color:#2b6cff;font-weight:600">V<?php echo h($sysVersion); ?> · 检查版本更新</a>
+                      </td>
                     </tr>
-                    <tr><td align="right">数据库：</td><td>MySQL</td>
-                    <td colspan="2" align="right"><a href='index.php?/system/info'>More...</a></td>
+                    <tr><td align="right">上次更新：</td><td><?php echo h($lastUpdate !== '' ? $lastUpdate : '未更新过'); ?></td>
+                      <td align="right">数据库：</td><td>MySQL</td>
                     </tr>
+                    <tr><td colspan="4" align="right"><a href='index.php?/system/info'>More...</a></td></tr>
                 </table>
             </div>
         </div>

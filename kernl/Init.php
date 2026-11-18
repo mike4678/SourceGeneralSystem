@@ -135,6 +135,7 @@ require_once ROOT_PATH . 'kernl/Db.Class.php';
 require_once ROOT_PATH . 'kernl/Account.class.php';
 require_once ROOT_PATH . 'kernl/ip.Class.php';
 require_once ROOT_PATH . 'kernl/ConnectModule.php';
+require_once ROOT_PATH . 'kernl/BingWallpaper.class.php';
 require_once ROOT_PATH . 'kernl/vendor/autoload.php';
 
 class KernelInitializer
@@ -309,6 +310,10 @@ $GLOBALS['_G'] = array(
     ),
 );
 $_G = $GLOBALS['_G'];
+
+// ---------- 访问控制（域名白名单，全局前置拦截；本机地址始终放行） ----------
+require_once __DIR__ . '/HostGuard.class.php';
+HostGuard::enforce($db);
 
 // ---------- IP 防火墙（前台全局拦截；后台/安装/提示页自动跳过） ----------
 require_once __DIR__ . '/IpFirewall.class.php';

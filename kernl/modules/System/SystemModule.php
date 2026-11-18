@@ -1466,31 +1466,14 @@ class System extends Db
 		
 		/* ---------------------------------------------------- */	
 									
-		//Loading Bing Background 
+		//Loading Bing Background（改用内核公共接口 BingWallpaper，模板/页面可直接调用）
 		/* ---------------------------------------------------- */	
 		function LoadingBingBackground()
 		{
-			$imgurl = '';
-			$path = ROOT_PATH . "images/bing/" . date("Ym");
-			if (!file_exists($path)) {
-				@mkdir($path, 0777, true);   // 多层目录一次性创建
+			if (class_exists('BingWallpaper')) {
+				return BingWallpaper::style();
 			}
-			$pathurl = $path . "/" . date("d") . ".jpg";
-			if (is_dir($path) && !is_file($pathurl)) {
-				$ctx = stream_context_create(array('http' => array('timeout' => 5)));
-				$str = @file_get_contents("https://cn.bing.com/HPImageArchive.aspx?idx=0&n=1", false, $ctx);
-				// /e 修饰符在 PHP7 已废弃，且此处不需要执行替换
-				if ($str !== false && preg_match("/<urlBase>(.+?)<\/urlBase>/is", $str, $matches)) {
-					$remote = "https://cn.bing.com" . $matches[1] . "_1920x1080.jpg";
-					if (@copy($remote, $pathurl)) {
-						$imgurl = 'images/bing/' . date("Ym") . '/' . date("d") . '.jpg';
-					}
-				}
-			} elseif (is_file($pathurl)) {
-				$imgurl = 'images/bing/' . date("Ym") . '/' . date("d") . '.jpg';
-			}
-
-			return $imgurl === '' ? '' : '<style>body{ background:url(' . $imgurl . ');}</style>';
+			return '';
 		}
 		
 		/* ---------------------------------------------------- */	

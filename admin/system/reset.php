@@ -39,7 +39,7 @@ if ($dou->Defense('csrf') && ($csrf === '' || !hash_equals($csrf, $token))) {
     exit;
 }
 
-$tables = array('zd_imgdata', 'zd_type', 'zd_software', 'zd_feedback', 'zd_config');
+$tables = array('zd_imgdata', 'zd_softmanager_type', 'zd_software', 'zd_feedback', 'zd_config');
 $failed = array();
 foreach ($tables as $t) {
     $tbl = $dou->safeIdent($t);
@@ -50,7 +50,7 @@ foreach ($tables as $t) {
 
 $dou->OpLog(
     '重置软件管家数据库',
-    '清空 zd_imgdata/zd_type/zd_software/zd_feedback/zd_config，失败表：' . (empty($failed) ? '无' : implode(',', $failed)),
+    '清空 zd_imgdata/zd_softmanager_type/zd_software/zd_feedback/zd_config，失败表：' . (empty($failed) ? '无' : implode(',', $failed)),
     empty($failed) ? '成功' : '部分失败'
 );
 

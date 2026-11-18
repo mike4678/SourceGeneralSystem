@@ -29,7 +29,13 @@ if (strpos($ref, '//') !== false || strpos($ref, '..') !== false || strpos($ref,
 	$ref = '';
 }
 
-$var = $dou -> LoadingBingBackground() . '<div class="login-page">
+require_once ROOT_PATH . 'kernl/BingWallpaper.class.php';
+$bingCss = BingWallpaper::css(array('fallback' => '../images/login-bg.jpg'));
+if ($bingCss === '') {
+    $bingCss = 'background:#0f1728 url("../images/login-bg.jpg") center center / cover no-repeat fixed;';
+}
+
+$var = '<div class="login-page">
   <div class="login-container">
     <div class="login-form"> <a class="brand"><span class="brand-text">&nbsp&nbsp&nbsp&nbsp&nbsp'. h($dou -> Info('corp')).'后台管理系统</span> </a>
       <div class="form-login">
@@ -86,6 +92,15 @@ $var = $dou -> LoadingBingBackground() . '<div class="login-page">
 <meta name="msapplication-TileImage" content="../images/icon/ms-icon-144x144.png">
 <meta name="theme-color" content="#5e72e4">
 <link rel="stylesheet" href="../css/cascade.css">
+<style>
+html, body.login { height: 100%; }
+body.login {
+    <?php echo $bingCss; ?>
+
+    background-color: #0f1728;
+}
+body.login .login-page { position: relative; z-index: 1; }
+</style>
 <script src="../js/jquery.min.js"></script>
 <script src="../js/global.js"></script>
 <script src="../js/jquery-1.8.3.min.js"></script>

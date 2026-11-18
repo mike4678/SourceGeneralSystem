@@ -16,6 +16,16 @@ $FilePath = str_replace('\\', '/', __FILE__) ?: (isset($_SERVER['SCRIPT_FILENAME
 
 $listKey = isset($addr[2]) ? $addr[2] : '';
 
+/* 兼容旧菜单：菜单 page 仍写成 system/content.php 的站点，请求 software/soft 时
+   直接交给软件列表页处理（不再因为缺少 zd_content_data 的 soft 配置而报「模块加载失败」） */
+if ($listKey === 'soft' || (isset($addr[1]) && $addr[1] === 'soft')) {
+    $smListPage = dirname(__FILE__) . '/softlist.php';
+    if (is_file($smListPage)) {
+        include $smListPage;
+        return;
+    }
+}
+
 if ($dou->content($listKey, 'list_name') == 'error') {
     echo $dou->Admin_ErrorPage(isset($addr[1]) ? $addr[1] : '', $listKey, $FilePath);
     exit;
