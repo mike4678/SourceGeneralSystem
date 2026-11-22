@@ -132,9 +132,22 @@ class IpFirewall
         $hit  = self::matchRule($db, $ip);
         $mode = self::mode($db);
         if ($mode === 'black') {
-            return $hit ? array(true, '命中黑名单规则：' . $ruleText($hit)) : array(false, '未命中黑名单');
+            return $hit ? array(true, '命中黑名单规则：' . ipfw_rule_text($hit)) : array(false, '未命中黑名单');
         }
-        return $hit ? array(false, '命中白名单规则：' . $ruleText($hit)) : array(true, '不在白名单内');
+        return $hit ? array(false, '命中白名单规则：' . ipfw_rule_text($hit)) : array(true, '不在白名单内');
+    }
+
+    /** 写入/更新单个系统设置（依赖 zd_system_setting 的 vars 唯一键） */
+    public static function putSetting($db, $key, $value)
+    {
+        $stmt = $db->prepare("INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES (?,?,?) "
+            . "ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)");
+        if (!$stmt) {
+            return false;
+        }
+        $remark = 'IP防火墙';
+        $stmt->bind_param('sss', $key, $value, $remark);
+        return @$stmt->execute();
     }
 
     /** 解析输入为 [start,end]：支持 1.2.3.4 / 1.2.3.0/24 / 1.2.3.0-1.2.3.255 */
@@ -289,4 +302,10 @@ function ipfw_rule_text($rule)
     $e = isset($rule['end_ip']) ? $rule['end_ip'] : '';
     $r = isset($rule['remark']) ? (string)$rule['remark'] : '';
     return $s . ($e !== $s ? ' - ' . $e : '') . ($r !== '' ? '（' . $r . '）' : '');
+}
+
+/** 兼容旧调用名 */
+function ipfw_put_setting($db, $key, $value)
+{
+    return IpFirewall::putSetting($db, $key, $value);
 }
