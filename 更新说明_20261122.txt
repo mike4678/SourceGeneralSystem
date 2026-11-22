@@ -1,0 +1,20 @@
+Source 后台主程序 v1.7.5（2026-11-22）
+
+本次打包已包含今天全部后台修复：
+- 版本更新、模板在线安装全部异步读取，不再阻塞页面
+- 模板在线列表改走独立入口 admin/template_online.php，返回纯 JSON
+- 相关 JSON 入口增加输出缓冲清理，兼容服务器上 config.Class.php 带 UTF-8 BOM 的情况
+- 更新检查连接失败约 2 秒返回；模板列表连接失败约 3 秒返回
+- 包含当前后台登录页、模板管理、更新检查等最新代码
+
+数据库默认地址：
+- update_server = http://update.csource.com.cn:81
+- module_server = http://update.csource.com.cn:81
+
+升级已有站点：
+1. 备份站点与数据库。
+2. 按原目录覆盖本包文件。
+3. 如果数据库里还是旧地址，执行 install/upgrade_update_server.sql。
+4. 重载 PHP-FPM 或重启 PHP，清理 opcache。
+
+本包不包含 kernl/config.Class.php，避免覆盖线上数据库配置；全新安装请走 install/ 安装向导生成配置。

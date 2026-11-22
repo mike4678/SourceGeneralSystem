@@ -65,3 +65,102 @@
     cursor: pointer;
     background: #f2f4f7;
 }
+
+.sm-synopsis {
+    display: block !important;
+    margin-top: 4px;
+    color: #90a4ae;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---------- 手机端自适应：桌面五列改成卡片 ---------- */
+@media (max-width: 799px) {
+    html, body { overflow-x: hidden; }
+    .main-content { margin-left: 10px; margin-right: 10px; padding-top: 72px; }
+    .fixed-navbar { padding: 0 12px; }
+    .box-header { display: block; padding: 14px 14px 8px; }
+    .box-header .box-title { display: block; margin: 0 0 10px; }
+    .box-header .box-tools { width: 100%; float: none !important; }
+    .box-tools .has-feedback { width: 100%; }
+    .mailbox-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 12px;
+    }
+    .mailbox-controls .btn {
+        width: 38px;
+        min-width: 38px;
+        height: 38px;
+        line-height: 38px;
+        padding: 0;
+        margin: 0;
+    }
+    .mailbox-controls > span { flex: 1 0 100%; margin-left: 0 !important; padding-top: 2px; }
+    .table-responsive { overflow: visible !important; }
+    .mailbox-messages .table { display: block !important; width: 100% !important; border-collapse: separate; border-spacing: 0; }
+    .mailbox-messages .table thead { display: none !important; }
+    .mailbox-messages .table tbody { display: block !important; width: 100% !important; }
+    .mailbox-messages .table > tbody > tr {
+        display: block !important;
+        width: auto !important;
+        margin: 10px 0;
+        padding: 12px;
+        background: #fff;
+        border: 1px solid #e6e9ef;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(25, 40, 70, .06);
+    }
+    .mailbox-messages .table > tbody > tr > td {
+        display: block !important;
+        width: auto !important;
+        max-width: none;
+        padding: 3px 0;
+        border: 0;
+        text-align: left !important;
+    }
+    .mailbox-messages .table .mailbox-subject {
+        white-space: normal;
+        overflow: visible;
+        max-width: none;
+        text-overflow: clip;
+    }
+    .sm-cell-version::before,
+    .sm-cell-size::before,
+    .sm-cell-time::before {
+        content: attr(data-label) "：";
+        color: #93a0b5;
+        font-size: 12px;
+    }
+    .sm-cell-version, .sm-cell-size, .sm-cell-time { color: #5b6478; font-size: 13px; line-height: 1.8; }
+    .sm-cell-actions {
+        display: flex !important;
+        align-items: center;
+        gap: 20px;
+        justify-content: flex-end !important;
+        margin-top: 6px;
+        padding-top: 8px !important;
+        border-top: 1px dashed #eef1f6 !important;
+    }
+    .sm-cell-actions .soft-detail-btn { margin: 0; font-size: 21px; line-height: 1; }
+    .sm-cell-actions .ico-item { display: inline-block !important; margin: 0 !important; font-size: 21px; line-height: 1; }
+    .sm-synopsis { white-space: normal; overflow: visible; text-overflow: clip; }
+    .soft-logo, .soft-logo-empty { width: 40px; height: 40px; line-height: 40px; }
+    .pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 10px 0 0; }
+    .footer { padding: 14px 0; }
+}
+
+@media (max-width: 599px) {
+    .main-content { margin-left: 8px; margin-right: 8px; padding-top: 64px; }
+    .box-header { padding: 12px 10px 6px; }
+    .mailbox-controls { padding: 8px 10px; }
+    .mailbox-controls .btn { width: 34px; min-width: 34px; height: 34px; line-height: 34px; font-size: 16px; }
+    .mailbox-messages .table > tbody > tr { padding: 10px; border-radius: 8px; }
+    .sm-shots img { width: calc(50% - 4px); height: 100px; }
+    .sm-detail { padding: 0; max-height: none; }
+}

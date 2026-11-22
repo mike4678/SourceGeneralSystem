@@ -116,16 +116,10 @@ $last    = Updater::setting($db, 'update_last_time', '-');
         <div class="panel panel-default">
             <div class="panel-heading">更新服务器</div>
             <div class="panel-body">
-                <form method="post">
-                    <?php echo sm_csrf_field(); ?>
-                    <input type="hidden" name="act" value="save_server">
-                    <div class="form-group" style="margin-bottom:8px">
-                        <input type="text" class="form-control" name="update_server"
-                               value="<?php echo h($server); ?>" placeholder="http://update.csource.com.cn:81/">
-                    </div>
-                    <button class="btn btn-default btn-sm" type="submit">保存地址</button>
-                    <span class="help-block" style="margin:6px 0 0;color:#999">留空或格式错误时使用默认地址。</span>
-                </form>
+                <p style="margin:0 0 8px"><code><?php echo h($server); ?></code></p>
+                <p style="margin:0;color:#888">更新服务器地址已统一放到
+                    <a href="index.php?/system/setting">系统设置 → 更新与模块</a> 里维护。
+                </p>
             </div>
         </div>
     </div>
@@ -222,7 +216,7 @@ $last    = Updater::setting($db, 'update_last_time', '-');
         box.innerHTML = '<p style="margin:0;color:#888">正在连接更新服务器…</p>';
         var xhr = new XMLHttpRequest();
         xhr.open('GET', 'update_check.php' + (force ? '?force=1' : '') + '&_=' + new Date().getTime(), true);
-        xhr.timeout = 15000;
+        xhr.timeout = 20000;
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== 4) { return; }
             checking = false;

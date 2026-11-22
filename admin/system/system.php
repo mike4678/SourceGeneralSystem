@@ -51,6 +51,9 @@ function sm_def_radio($name, $label, $enabled, $desc)
 }
 
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['Tab'])) {
+    if ($_POST['Tab'] !== 'tab-online') {
+        $dou->cookie("online", '', 300);
+    }
     switch ($_POST['Tab']) {
         case 'tab-system':
             $path     = isset($_POST['path']) ? trim((string)$_POST['path']) : '';
@@ -168,6 +171,46 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['Tab'])) {
             }
             break;
 
+        case 'tab-online':
+            $moduleServer = isset($_POST['module_server']) ? trim((string)$_POST['module_server']) : '';
+            $updateServer = isset($_POST['update_server']) ? trim((string)$_POST['update_server']) : '';
+            $bad = '';
+            if ($moduleServer !== '' && !preg_match('#^https?://#i', $moduleServer)) {
+                $bad = '模块服务器地址必须以 http:// 或 https:// 开头';
+            }
+            if ($updateServer !== '' && !preg_match('#^https?://#i', $updateServer)) {
+                $bad = '系统更新服务器地址必须以 http:// 或 https:// 开头';
+            }
+            if ($bad !== '') {
+                $dou->OpLog('修改更新与模块设置', $bad, '失败');
+                echo '<script language="JavaScript">SystemBox(3,"' . h($bad) . '")</script>';
+                break;
+            }
+            $ok = true;
+            foreach (array(
+                'module_server' => $moduleServer === '' ? '' : (preg_match('/\.json$/i', $moduleServer) ? $moduleServer : rtrim($moduleServer, '/') . '/'),
+                'update_server' => $updateServer === '' ? '' : (preg_match('/\.json$/i', $updateServer) ? $updateServer : rtrim($updateServer, '/') . '/'),
+            ) as $k => $v) {
+                if (!sm_set_setting($dou, $k, $v)) {
+                    $ok = false;
+                }
+            }
+            @unlink(rtrim(ROOT_PATH, '/\\') . DIRECTORY_SEPARATOR . 'kernl' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'update_check.json');
+            $dou->cookie("set", '', 300);
+            $dou->cookie("up", '', 300);
+            $dou->cookie("adv", '', 300);
+            $dou->cookie("def", '', 300);
+            $dou->cookie("online", 'active', 300);
+            if ($ok) {
+                $dou->OpLog('修改更新与模块设置', '模块服务器=' . ($moduleServer === '' ? '默认/空' : $moduleServer)
+                    . '；系统更新服务器=' . ($updateServer === '' ? '默认/空' : $updateServer));
+                echo '<script language="JavaScript">SystemBox(3,"更新与模块设置已保存！")</script>';
+            } else {
+                $dou->OpLog('修改更新与模块设置', '保存失败', '失败');
+                echo '<script language="JavaScript">SystemBox(3,"保存失败")</script>';
+            }
+            break;
+
         case 'tab-user':
             $oldPwd     = isset($_POST['old_pwd']) ? (string)$_POST['old_pwd'] : '';
             $newPwd     = isset($_POST['new_pwd']) ? (string)$_POST['new_pwd'] : '';
@@ -218,6 +261,7 @@ $setTab   = (isset($_COOKIE['set']) && $_COOKIE['set'] === 'active') ? 'active' 
 $emailTab = (isset($_COOKIE['email']) && $_COOKIE['email'] === 'active') ? 'active' : '';
 $upTab    = (isset($_COOKIE['up']) && $_COOKIE['up'] === 'active') ? 'active' : '';
 $defTab   = (isset($_COOKIE['def']) && $_COOKIE['def'] === 'active') ? 'active' : '';
+$onlineTab = (isset($_COOKIE['online']) && $_COOKIE['online'] === 'active') ? 'active' : '';
 
 $data = array(
     "TabName" => array("TabName" => ""),
@@ -225,6 +269,7 @@ $data = array(
     array("Name" => "用户设置", "tab" => '#tab-email', "active" => $emailTab),
     array("Name" => "上传设置", "tab" => '#tab-upload', "active" => $upTab),
     array("Name" => "安全防御", "tab" => '#tab-defense', "active" => $defTab),
+    array("Name" => "更新与模块", "tab" => '#tab-online', "active" => $onlineTab),
 );
 
 $dou->FormCreate($data);
@@ -443,6 +488,37 @@ function smCloseUploadDialog() {
           echo sm_def_radio('d_path', '路径穿越拦截', $dou->Defense('path'), '拦截请求中的 ../ 、etc/passwd 等目录穿越特征。');
           ?>
           <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit">保存防护设置</button></div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="tab-pane fade <?php echo $onlineTab; ?> in" role="tabpanel" id="tab-online" aria-labelledby="home-tab">
+    <form method="post" class="form-x" action="#">
+      <input type="hidden" name="Tab" value="tab-online">
+      <div class="row">
+        <div class="col-md-12 col-xs-12">
+          <div class="form-group">
+            <h4 class="page-title" style="margin-top:0">在线服务地址</h4>
+            <p class="help-block" style="color:#666">
+              这里统一维护“模板在线安装”和“系统版本更新”的服务器地址，“模板管理 → 在线安装”与“版本更新”都会读取这里的配置。
+            </p>
+          </div>
+          <div class="form-group">
+            <label for="module_server">在线模板服务器</label>
+            <input type="text" class="form-control" id="module_server" name="module_server" size="60"
+                   placeholder="http://update.csource.com.cn:81/"
+                   value="<?php echo h((string)$dou->Info('module_server') !== '' ? (string)$dou->Info('module_server') : 'http://update.csource.com.cn:81/'); ?>">
+            <p class="help-block">“模板管理 → 在线安装”会依次尝试该地址下的 templates.json、template/list.json、templates/list.json、template.json，并兼容 modules.json、index.json；也可以直接填写完整的 .json 列表地址。</p>
+          </div>
+          <div class="form-group">
+            <label for="update_server">系统更新服务器</label>
+            <input type="text" class="form-control" id="update_server" name="update_server" size="60"
+                   placeholder="http://update.csource.com.cn:81/"
+                   value="<?php echo h((string)$dou->Info('update_server') !== '' ? (string)$dou->Info('update_server') : 'http://update.csource.com.cn:81/'); ?>">
+            <p class="help-block">版本更新页会读取该地址的检查接口；修改后会清理本地更新检查缓存。</p>
+          </div>
+          <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit">保存在线服务设置</button></div>
         </div>
       </div>
     </form>

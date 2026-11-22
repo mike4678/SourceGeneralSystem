@@ -85,6 +85,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['Tab'])) {
                     break;
                 }
 
+                /* 软件源目录：存放软件安装包（<remark>.zip）的目录，单独存 zd_system_setting */
+                $srcDir = isset($_POST['softmanager_sourcedir']) ? trim((string)$_POST['softmanager_sourcedir']) : '';
+                if ($srcDir !== '' && !preg_match('#^([A-Za-z]:[\\\\/]|[\\\\/])#', $srcDir)) {
+                    /* 相对路径：允许，按站点根解析，这里只做长度与非法字符校验 */
+                    if (strlen($srcDir) > 200 || strpos($srcDir, '..') !== false) {
+                        $srcDir = '';
+                        $notice     = '软件源目录格式不合法，已清空；其它项已保存。';
+                        $noticeType = 'warning';
+                    }
+                } elseif ($srcDir !== '' && strlen($srcDir) > 240) {
+                    $srcDir = '';
+                    $notice     = '软件源目录路径过长，已清空；其它项已保存。';
+                    $noticeType = 'warning';
+                }
+                sm_set_setting($dou, 'softmanager_sourcedir', $srcDir);
+
                 $query = $dou->select_all('zd_config');
                 if ($dou->num_rows($query) > 0) {
                     $sets = array();
@@ -171,6 +187,9 @@ $smFrontTab = (isset($_COOKIE['set']) && $_COOKIE['set'] === 'data');
 $data = array(
     "TabName" => array("TabName" => "软件管家设置"),
     array("Name" => "基础设置", "tab" => 'tab-set', "active" => $smFrontTab ? '' : 'active'),
+    array("Name" => "更新与移动端", "tab" => 'tab-update', "active" => ''),
+    array("Name" => "授权与安全", "tab" => 'tab-auth', "active" => ''),
+    array("Name" => "Logo 与维护", "tab" => 'tab-logo', "active" => ''),
     array("Name" => "前台显示", "tab" => 'tab-front', "active" => $smFrontTab ? 'active' : ''),
 );
 $dou->FormCreate($data);
@@ -262,8 +281,30 @@ $(function () {
                 <label for="Downloadlink">软件服务器</label>
                 <input type="text" class="form-control" id="Downloadlink" name="Downloadlink" size="50" value="<?php echo h((string)$dou->SInfo('Downloadlink')); ?>">
             </div>
+            <div class="form-group">
+                <label for="softmanager_sourcedir">软件源目录</label>
+                <input type="text" class="form-control" id="softmanager_sourcedir" name="softmanager_sourcedir" size="50"
+                       placeholder="例如 D:\\Desktop\\SourceCenter\\software 或 software" value="<?php echo h((string)$dou->Info('softmanager_sourcedir')); ?>">
+                <p class="help-block" style="color:#888;margin:6px 0 0">
+                    本站下载本地安装包时，按「软件管理」里填写的安装包文件名（如 <code>unlockmusic_1.10.8</code>）在
+                    <b>该目录</b> 下查找 <code>unlockmusic_1.10.8.zip</code>。可填绝对路径（Windows 盘符路径或 <code>/</code> 开头），也可填相对站点根的路径；
+                    留空则使用系统默认常量 <code>LocalSource</code>（站点根目录下的 <code>software</code>）。
+                </p>
+                <?php
+                $srcVal = trim((string)$dou->Info('softmanager_sourcedir'));
+                $srcShow = $srcVal === '' ? rtrim(str_replace('\\', '/', ROOT_PATH), '/') . '/software' : $srcVal;
+                $srcReal = realpath($srcShow);
+                ?>
+                <p class="help-block" style="margin:2px 0 0;color:<?php echo $srcReal === false ? '#c0392b' : '#27ae60'; ?>">
+                    当前实际读取：<code><?php echo h(str_replace('\\', '/', $srcShow)); ?></code>
+                    —— <?php echo $srcReal === false ? '目录不存在（下载会提示安装包未就绪，请检查路径）' : '目录存在'; ?>
+                </p>
+            </div>
 
             <hr />
+            </div><!-- /tab-set -->
+
+            <div class="tab-panel fade in" id="tab-update">
             <h4 style="margin:10px 0 4px">下载 / 更新常量（zd_config 同名字段）</h4>
             <p class="help-block" style="color:#888;margin:0 0 10px">
                 软件服务器 = <code>Downloadlink</code>（客户端软件下载地址常量）；更新服务器 = <code>UpdateDownloadLink</code>（更新包下载地址常量）；
@@ -285,6 +326,9 @@ $(function () {
                 <label for="Updatecontent">更新内容</label>
                 <textarea class="form-control" id="Updatecontent" name="Updatecontent" cols="50" rows="4"><?php echo h((string)$dou->SInfo('Updatecontent')); ?></textarea>
             </div>
+            </div><!-- /tab-update -->
+
+            <div class="tab-panel fade in" id="tab-mobile">
             <div class="form-group">
                 <label for="Mobile_MainVersion">手机端主版本号</label>
                 <input type="text" class="form-control" id="Mobile_MainVersion" name="Mobile_MainVersion" size="50" value="<?php echo h((string)$dou->SInfo('Mobile_MainVersion')); ?>">
@@ -297,6 +341,9 @@ $(function () {
                 <label for="Mobile_Downloadlink">手机端下载地址</label>
                 <input type="text" class="form-control" id="Mobile_Downloadlink" name="Mobile_Downloadlink" size="50" placeholder="http(s):// 或站内绝对路径" value="<?php echo h((string)$dou->SInfo('Mobile_Downloadlink')); ?>">
             </div>
+            </div><!-- /tab-mobile -->
+
+            <div class="tab-panel fade in" id="tab-auth">
             <div class="form-group">
                 <label for="LicenseAgreement">许可协议</label>
                 <textarea class="form-control" id="LicenseAgreement" name="LicenseAgreement" cols="50" rows="4"><?php echo h((string)$dou->SInfo('LicenseAgreement')); ?></textarea>
@@ -337,6 +384,9 @@ $(function () {
                 <label for="ipFirewall_Mode">防火墙模式</label>
                 <input type="text" class="form-control" id="ipFirewall_Mode" name="ipFirewall_Mode" size="50" placeholder="原模板 int 值，如 0 黑名单 / 1 白名单" value="<?php echo h((string)$dou->SInfo('ipFirewall_Mode')); ?>">
             </div>
+            </div><!-- /tab-auth -->
+
+            <div class="tab-panel fade in" id="tab-logo">
             <div class="form-group">
                 <label for="logo">软件Logo<br />(即时生效)</label>
                 <input id="fileupload" type="file" name="mypic" class="form-control">
@@ -346,15 +396,7 @@ $(function () {
             </div>
             <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit" style="margin-top:30px;">提交</button></div>
         </form>
-
-        <form method="post" action="system/reset.php" onsubmit="return confirm('系统重置会清空软件、分类、反馈与配置数据（含网站 Logo），且不可恢复，确定继续？');">
-            <?php echo sm_csrf_field(); ?>
-            <div class="form-group">
-                <label>系统重置 &nbsp;&nbsp;&nbsp;</label>
-                <button class="btn btn-warning btn-sm waves-effect waves-light" type="submit">立即重置</button>
-            </div>
-        </form>
-    </div>
+        </div><!-- /tab-logo -->
 
     <!-- ============ 前台显示（本系统前台模板参数） ============ -->
     <div class="tab-panel fade in <?php echo $smFrontTab ? 'active' : ''; ?>" id="tab-front">
@@ -391,5 +433,13 @@ $(function () {
             <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit" style="margin-top:30px;">提交</button></div>
         </form>
     </div>
-</div>
+</div><!-- /myTabContent -->
+
+<form method="post" action="system/reset.php" onsubmit="return confirm('系统重置会清空软件、分类、反馈与配置数据（含网站 Logo），且不可恢复，确定继续？');">
+    <?php echo sm_csrf_field(); ?>
+    <div class="form-group">
+        <label>系统重置 &nbsp;&nbsp;&nbsp;</label>
+        <button class="btn btn-warning btn-sm waves-effect waves-light" type="submit">立即重置</button>
+    </div>
+</form>
 </div>

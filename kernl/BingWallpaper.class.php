@@ -10,14 +10,16 @@
  *   BingWallpaper::style();                      // "<style>body{...}</style>"
  *
  * 特性：
- *   - 优先把当日图下载到 images/bing/YYYYMM/DD.jpg，离线也能用；下载失败退回 Bing 远程地址
- *   - 元数据缓存 6 小时（kernl/cache/bing_wallpaper.json），接口失败时用旧缓存兜底
+ *   - 按本地日期取图，跨天强制刷新；图片保存到 images/bing/YYYYMM/DD.jpg
+ *   - 元数据缓存 6 小时（kernl/cache/bing_wallpaper.json），跨天后不再直接使用旧缓存
+ *   - 接口按 HTTP/HTTPS 多线路尝试，避免单一域名或 TLS 故障导致长期不更新
  *   - 支持 fallback：接口与缓存都拿不到时返回调用方给的本地图
  *   - 只接受 http/https 地址，输出前做转义
  * ---------------------------------------------------- */
 class BingWallpaper
 {
     const CACHE_TTL = 21600;   // 6 小时
+    const DAILY_PROXY = 'https://bing.xinac.net/api/today?format=jpg'; // 服务器出网失败时由浏览器直连的每日图代理
 
     protected static $memo = null;
 
@@ -34,6 +36,8 @@ class BingWallpaper
         $mkt      = isset($options['mkt']) ? (string)$options['mkt'] : 'zh-CN';
         $fallback = isset($options['fallback']) ? (string)$options['fallback'] : '';
         $force    = !empty($options['force']);
+        $today    = date('Ymd');
+        $archBase = 'HPImageArchive.aspx?format=js&idx=0&n=1&mkt=' . rawurlencode($mkt);
 
         $empty = array(
             'url'       => $fallback,
@@ -42,6 +46,7 @@ class BingWallpaper
             'date'      => '',
             'local'     => false,
             'cached'    => false,
+            'proxy'     => false,
         );
 
         $cacheFile = self::cacheFile();
@@ -50,26 +55,59 @@ class BingWallpaper
             && !is_file(ROOT_PATH . $cached['local_rel'])) {
             $cached = null;   // 缓存指向的本地图已丢失，重新获取
         }
-        if (!$force && $cached && !empty($cached['url']) && !empty($cached['time'])
-            && (time() - (int)$cached['time']) < self::CACHE_TTL) {
-            self::$memo = $cached;
-            return $cached;
+        if (!$force && $cached && !empty($cached['url']) && !empty($cached['time'])) {
+            $cachedDay = !empty($cached['day']) ? (string)$cached['day'] : date('Ymd', (int)$cached['time']);
+            // 跨天后不再直接使用旧缓存，必须重新请求当天图片
+            if ($cachedDay === $today && (time() - (int)$cached['time']) < self::CACHE_TTL) {
+                self::$memo = $cached;
+                return $cached;
+            }
         }
 
-        $raw  = self::http('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=' . rawurlencode($mkt));
-        if ($raw === '') {
-            $raw = self::http('https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=' . rawurlencode($mkt));
+        $raw = '';
+        foreach (array(
+            'http://www.bing.com/',
+            'http://cn.bing.com/',
+            'https://www.bing.com/',
+            'https://cn.bing.com/',
+        ) as $base) {
+            $raw = self::http($base . $archBase);
+            if ($raw !== '') {
+                break;
+            }
         }
         $data = $raw !== '' ? json_decode($raw, true) : null;
 
         if (empty($data['images'][0]['url'])) {
-            if ($cached && !empty($cached['url'])) {
+            $cachedDay = ($cached && !empty($cached['time'])
+                ? (!empty($cached['day']) ? (string)$cached['day'] : date('Ymd', (int)$cached['time'])) : '');
+            if ($cached && !empty($cached['url']) && $cachedDay === $today) {
                 $cached['cached'] = true;
                 self::$memo = $cached;
                 return $cached;
             }
-            self::$memo = $empty;
-            return $empty;
+
+            // 服务器完全出网失败时，不再把旧图当“今天”的图；改由浏览器直连每日图代理
+            $proxy = self::DAILY_PROXY;
+            $localRel = self::localRel($today);
+            $localOk  = self::download($proxy, ROOT_PATH . $localRel);
+            $result = array(
+                'url'       => $localOk ? self::localUrl($localRel) . '?d=' . $today : $proxy,
+                'title'     => '',
+                'copyright' => '',
+                'date'      => $today,
+                'bing_date' => '',
+                'day'       => $today,
+                'local'     => $localOk,
+                'cached'    => false,
+                'proxy'     => !$localOk,
+                'time'      => time(),
+                'remote'    => $proxy,
+                'local_rel' => $localOk ? $localRel : '',
+            );
+            self::writeCache($cacheFile, $result);
+            self::$memo = $result;
+            return $result;
         }
 
         $img     = $data['images'][0];
@@ -82,17 +120,21 @@ class BingWallpaper
             return $empty;
         }
 
-        $startdate = isset($img['startdate']) ? (string)$img['startdate'] : date('Ymd');
-        $localRel  = self::localRel($startdate);
+        $startdate = isset($img['startdate']) ? (string)$img['startdate'] : $today;
+        // 文件名按本地日期生成，保证每天都会出现新的图片地址；Bing 的 startdate 按 UTC，可能比本地日期晚一天
+        $localRel  = self::localRel($today);
         $localOk   = self::download($remote, ROOT_PATH . $localRel);
 
         $result = array(
-            'url'       => $localOk ? self::localUrl($localRel) : $remote,
+            'url'       => $localOk ? self::localUrl($localRel) . '?d=' . $today : self::DAILY_PROXY,
             'title'     => isset($img['title']) ? (string)$img['title'] : '',
             'copyright' => isset($img['copyright']) ? (string)$img['copyright'] : '',
-            'date'      => $startdate,
+            'date'      => $today,
+            'bing_date' => $startdate,
+            'day'       => $today,
             'local'     => $localOk,
             'cached'    => false,
+            'proxy'     => !$localOk,
             'time'      => time(),
             'remote'    => $remote,
             'local_rel' => $localOk ? $localRel : '',
@@ -118,7 +160,8 @@ class BingWallpaper
             return '';
         }
         return 'background-image:url("' . self::esc($url) . '");background-position:center center;'
-            . 'background-size:cover;background-repeat:no-repeat;background-attachment:fixed;';
+            . 'background-size:cover;background-repeat:no-repeat;background-attachment:fixed;'
+            . '/*bing-daily-20261121*/';
     }
 
     /** 返回 <style> 片段（兼容旧页面直接用 echo 的方式） */
@@ -204,6 +247,7 @@ class BingWallpaper
                 CURLOPT_TIMEOUT        => 12,
                 CURLOPT_CONNECTTIMEOUT => 5,
                 CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => false,
                 CURLOPT_USERAGENT      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
             ));
             $ok = curl_exec($ch);
@@ -216,8 +260,11 @@ class BingWallpaper
             return false;
         }
         $ctx = stream_context_create(array('http' => array(
-            'timeout' => 12,
+            'timeout' => 8,
             'user_agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+        ), 'ssl' => array(
+            'verify_peer' => false,
+            'verify_peer_name' => false,
         )));
         $raw = @file_get_contents($remote, false, $ctx);
         if ($raw === false || strlen($raw) < 10240) {
@@ -234,9 +281,10 @@ class BingWallpaper
             curl_setopt_array($ch, array(
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_TIMEOUT        => 8,
-                CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_TIMEOUT        => 4,
+                CURLOPT_CONNECTTIMEOUT => 2,
                 CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => false,
                 CURLOPT_USERAGENT      => $ua,
             ));
             $raw = curl_exec($ch);
@@ -246,7 +294,10 @@ class BingWallpaper
                 return (string)$raw;
             }
         }
-        $ctx = stream_context_create(array('http' => array('timeout' => 8, 'user_agent' => $ua)));
+        $ctx = stream_context_create(array(
+            'http' => array('timeout' => 4, 'user_agent' => $ua),
+            'ssl'  => array('verify_peer' => false, 'verify_peer_name' => false),
+        ));
         $raw = @file_get_contents($url, false, $ctx);
         return $raw === false ? '' : (string)$raw;
     }

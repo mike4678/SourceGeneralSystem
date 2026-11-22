@@ -19,6 +19,16 @@
         return true;
     }
 
+    /* 手机/小屏时不要把桌面尺寸的弹窗硬塞进屏幕 */
+    function dialogSize(width, height) {
+        var vw = window.innerWidth || document.documentElement.clientWidth || width;
+        var vh = window.innerHeight || document.documentElement.clientHeight || height;
+        return {
+            width: Math.max(280, Math.min(width, vw - 24)),
+            height: Math.max(240, Math.min(height, vh - 40))
+        };
+    }
+
     document.addEventListener('click', function (ev) {
         var el = ev.target;
         if (!el || !el.classList || !el.classList.contains('soft-detail-btn')) { return; }
@@ -53,7 +63,8 @@
         html += '<div class="sm-detail-row" style="margin-top:12px;text-align:right;">'
             + '<a href="' + esc(d.down) + '" class="btn btn-primary btn-sm">下载</a></div></div>';
 
-        dialog({ title: d.name, content: html, width: 760, height: 480, lock: true, fixed: true },
+        var sz = dialogSize(760, 480);
+        dialog({ title: d.name, content: html, width: sz.width, height: sz.height, lock: true, fixed: true },
             d.name + '\n版本：' + d.ver + '\n容量：' + d.size + ' KB\n简介：' + d.syn);
     });
 
@@ -62,12 +73,13 @@
         var img = ev.target;
         if (!img || img.tagName !== 'IMG' || !img.getAttribute('data-shot')) { return; }
         var src = img.getAttribute('data-shot');
+        var sz = dialogSize(900, 640);
         dialog({
             title: '查看截图',
             content: '<div style="text-align:center;background:#f2f4f7;padding:6px;">'
-                + '<img src="' + esc(src) + '" style="max-width:900px;max-height:640px;"></div>',
-            width: 'auto',
-            height: 'auto',
+                + '<img src="' + esc(src) + '" style="max-width:100%;max-height:60vh;height:auto;"></div>',
+            width: sz.width,
+            height: sz.height,
             lock: true,
             fixed: true
         }, src);

@@ -64,16 +64,6 @@ CREATE TABLE `zd_config` (
   `ipFirewall_Mode` int(1) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- ---------- IP 防火墙规则 ----------
-DROP TABLE IF EXISTS `zd_ipfirewall`;
-CREATE TABLE `zd_ipfirewall` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `start_ip` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '起始IP',
-  `end_ip` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '结束IP',
-  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '备注',
-  `ControlMode` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
-  PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
 -- ---------- 后台列表页配置（模板安装时写入自己的行） ----------
 DROP TABLE IF EXISTS `zd_content_data`;
 CREATE TABLE `zd_content_data` (
@@ -156,9 +146,7 @@ INSERT INTO `zd_adminlist` (`t_e`,`m_e`,`table`,`menu`,`url`,`page`,`count`) VAL
 ('system','info','系统','系统信息','index.php?/system/info','system/info.php',4),
 ('system','database','系统','数据库管理','index.php?/system/database','system/database.php',2),
 ('system','template','系统','模板管理','index.php?/system/template','system/template.php',3),
-('system','ipfirewall','安全防御','IP 防火墙','index.php?/system/ipfirewall','system/ipfirewall.php',5),
-('system','access','系统','访问控制','index.php?/system/access','system/access.php',6),
-('system','update','系统','版本更新','index.php?/system/update','system/update.php',5);
+('system','ipfirewall','安全防御','IP 防火墙','index.php?/system/ipfirewall','system/ipfirewall.php',5);
 
 -- ------------------------------------------------------------
 -- 系统默认设置（站点名/版权等在安装向导里会再覆盖）
@@ -167,7 +155,7 @@ INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES
 ('server_status','0','维护开关：1 关闭前台'),
 ('corp','Source','站点公司/版权主体'),
 ('name','Source 后台管理系统','站点名称'),
-('version','1.7.0','系统版本号'),
+('version','1.7.5','系统版本号'),
 ('logo','../images/main.png','后台 Logo'),
 ('bottom','Copyright © 2001-2029 Source. All Rights Reserved.','前台底部版权'),
 ('server_infomaction','The system is under maintenance. Please visit later.<br>','维护提示'),
@@ -180,6 +168,8 @@ INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES
 ('index_page','/template/default/index.php','默认前台模板入口'),
 ('index_page_all','','备用首页配置'),
 ('update_status','custom','更新模式'),
+('update_server','http://update.csource.com.cn:81','系统更新服务器'),
+('module_server','http://update.csource.com.cn:81','在线模板（模块）安装服务器'),
 ('system_table','系统','左侧菜单分组'),
 ('upload_frame','system;png、jpg、gif;../../images/|module;zip;../../module/|softlogo;png;../../images/|program;zip;../../file/|logoview;png、ico;../../file/| imgview;png、jpg、bmp;../../file/|','上传白名单与目录'),
 ('MaxCount','4','登录失败最大次数'),
@@ -194,10 +184,6 @@ INSERT INTO `zd_system_setting` (`vars`,`value`,`备注`) VALUES
 ('defense_sql','1','SQL 注入特征拦截'),
 ('iptable_version','2025410','IP 库版本标记'),
 ('ipfw_enable','0','IP防火墙：1 启用'),
-('ipfw_mode','black','IP防火墙：black 黑名单 / white 白名单'),
-('access_host_mode','all','访问控制：all 任意网址 / white 仅指定网址访问后台'),
-('access_hosts','','访问控制：后台域名白名单，每行一个'),
-('update_server','http://update.csource.com.cn:81/','版本更新服务器地址'),
-('update_last_time','','上次版本更新时间');
+('ipfw_mode','black','IP防火墙：black 黑名单 / white 白名单');
 
 SET FOREIGN_KEY_CHECKS = 1;

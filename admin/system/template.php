@@ -104,7 +104,185 @@ function tpl_default_name($dou)
     return 'default';
 }
 
-/** 递归复制目录 */
+/** 清理在线下载的临时 zip（脚本结束时兜底） */
+function tpl_online_tmp_cleanup($path)
+{
+    if (is_string($path) && $path !== '' && is_file($path)) {
+        @unlink($path);
+    }
+}
+
+/** 在线模板服务器地址（与模块在线安装共用配置） */
+function tpl_online_server($dou)
+{
+    $server = trim((string)$dou->Info('module_server'));
+    if ($server === '') {
+        $server = trim((string)$dou->Info('update_server'));
+    }
+    if ($server === '') {
+        $server = 'http://update.csource.com.cn:81/';
+    }
+    $server = rtrim($server, '/');
+    return preg_match('/\.json$/i', $server) ? $server : $server . '/';
+}
+
+/** 读取远程 JSON 列表（只读文本，不落盘） */
+function tpl_online_json($url, &$err)
+{
+    $err = '';
+    if (!preg_match('#^https?://#i', $url)) {
+        $err = '地址必须以 http:// 或 https:// 开头';
+        return false;
+    }
+    if (!function_exists('curl_init')) {
+        $err = '服务器未启用 curl';
+        return false;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 3,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_USERAGENT => 'SourceCenter-Template/1.0',
+    ));
+    $body = curl_exec($ch);
+    if ($body === false) {
+        $err = '连接失败：' . curl_error($ch);
+        curl_close($ch);
+        return false;
+    }
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($code < 200 || $code >= 300) {
+        $err = '服务器返回 HTTP ' . $code;
+        return false;
+    }
+    if (strlen($body) > 2 * 1024 * 1024) {
+        $err = '返回内容超过 2MB';
+        return false;
+    }
+    return $body;
+}
+
+/** 下载模板 zip 到临时文件（不把远程内容读进内存） */
+function tpl_online_download($url, $path, &$err)
+{
+    $err = '';
+    if (!preg_match('#^https?://#i', $url)) {
+        $err = '下载地址必须以 http:// 或 https:// 开头';
+        return false;
+    }
+    if (!function_exists('curl_init')) {
+        $err = '服务器未启用 curl';
+        return false;
+    }
+    $fp = @fopen($path, 'wb');
+    if (!$fp) {
+        $err = '临时文件无法写入';
+        return false;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(
+        CURLOPT_FILE => $fp,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_USERAGENT => 'SourceCenter-Template/1.0',
+    ));
+    $ok = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+    fclose($fp);
+    if ($ok === false) {
+        @unlink($path);
+        $err = '下载失败：' . $cerr;
+        return false;
+    }
+    if ($code < 200 || $code >= 300) {
+        @unlink($path);
+        $err = '服务器返回 HTTP ' . $code;
+        return false;
+    }
+    if (!is_file($path) || filesize($path) <= 0) {
+        @unlink($path);
+        $err = '下载文件为空';
+        return false;
+    }
+    return true;
+}
+
+/** 拉取在线模板列表，字段兼容 name/title/version/author/description/download/size */
+function tpl_remote_templates($server, &$err)
+{
+    $err = '';
+    $base = rtrim($server, '/');
+    $resBase = preg_replace('#/[^/]*\.json$#i', '', $base);
+    $urls = array();
+    if (preg_match('/\.json$/i', $base)) {
+        $urls[] = $base;
+    } else {
+        foreach (array('/templates.json', '/template/list.json', '/templates/list.json', '/template.json', '/modules.json', '/index.json') as $p) {
+            $urls[] = $base . $p;
+        }
+    }
+    $last = '';
+    foreach ($urls as $u) {
+        $body = tpl_online_json($u, $e);
+        if ($body === false || trim($body) === '') {
+            $last = $e ?: '返回为空';
+            /* 连接层失败时，同一台服务器后续路径也一定失败，直接结束，避免 6 个地址各等 3 秒 */
+            if ($e !== '' && preg_match('/timed out|Could not connect|Couldn.t connect|Connection refused|resolve host|连接失败/i', $e)) {
+                break;
+            }
+            continue;
+        }
+        $data = json_decode($body, true);
+        if (!is_array($data)) {
+            $last = '接口不是 JSON 格式';
+            continue;
+        }
+        $rows = isset($data['templates']) ? $data['templates'] : (isset($data['modules']) ? $data['modules'] : (isset($data['data']) ? $data['data'] : (isset($data['items']) ? $data['items'] : $data)));
+        $out = array();
+        foreach ((array)$rows as $key => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $name = isset($row['name']) ? (string)$row['name'] : (is_string($key) ? $key : '');
+            $dl = '';
+            foreach (array('download', 'url', 'file', 'package', 'zip') as $k) {
+                if (isset($row[$k]) && is_string($row[$k]) && $row[$k] !== '') {
+                    $dl = $row[$k];
+                    break;
+                }
+            }
+            if ($name === '' || $dl === '') {
+                continue;
+            }
+            if (!preg_match('#^https?://#i', $dl)) {
+                $dl = $resBase . '/' . ltrim($dl, '/');
+            }
+            $out[] = array(
+                'name' => $name,
+                'title' => isset($row['title']) && $row['title'] !== '' ? (string)$row['title'] : $name,
+                'version' => isset($row['version']) && $row['version'] !== '' ? (string)$row['version'] : '-',
+                'author' => isset($row['author']) ? (string)$row['author'] : '-',
+                'description' => isset($row['description']) ? (string)$row['description'] : '',
+                'download' => $dl,
+                'size' => isset($row['size']) ? (string)$row['size'] : '',
+                'installed' => is_dir(TPL_ROOT . DIRECTORY_SEPARATOR . $name),
+            );
+        }
+        if ($out) {
+            return $out;
+        }
+        $last = '接口没有可用模板';
+    }
+    $err = $last ?: '没有找到模板列表接口';
+    return false;
+}/** 递归复制目录 */
 function tpl_copy_dir($src, $dst)
 {
     if (!is_dir($dst) && !@mkdir($dst, 0755, true)) {
@@ -572,6 +750,7 @@ if (isset($_GET['edit'])) {
 /* ------------------------ 处理提交 ------------------------ */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) ? (string)$_POST['action'] : '';
+    $onlineTmp = false;
 
     if (!sm_csrf_ok()) {
         $msg = 'CSRF 校验失败，请刷新页面后重试';
@@ -579,16 +758,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         switch ($action) {
 
+            /* ---------- 在线安装模板：下载 zip 后复用本地安装流程 ---------- */
+            case 'online_install':
+                $url  = isset($_POST['url']) ? trim((string)$_POST['url']) : '';
+                $name = isset($_POST['name']) ? preg_replace('/[^A-Za-z0-9_\-]/', '', (string)$_POST['name']) : '';
+                $limitMb = max(1, (int)$dou->Info('upload_size'));
+                $tmp = rtrim(ROOT_PATH, '/\\') . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'tmp'
+                    . DIRECTORY_SEPARATOR . 'tpl_dl_' . bin2hex(random_bytes(4)) . '.zip';
+                if (!is_dir(dirname($tmp)) && !@mkdir(dirname($tmp), 0750, true)) {
+                    $msg = '无法创建临时目录，请检查 logs 权限';
+                    $msgType = 'error';
+                    break;
+                }
+                if (!tpl_online_download($url, $tmp, $downErr)) {
+                    $msg = '模板下载失败：' . $downErr;
+                    $msgType = 'error';
+                    break;
+                }
+                if (filesize($tmp) > $limitMb * 1024 * 1024) {
+                    @unlink($tmp);
+                    $msg = '模板包超过系统限制（' . $limitMb . 'MB）';
+                    $msgType = 'error';
+                    break;
+                }
+                $file = array(
+                    'name' => ($name !== '' ? $name : basename(parse_url($url, PHP_URL_PATH))) . '.zip',
+                    'tmp_name' => $tmp,
+                    'error' => UPLOAD_ERR_OK,
+                    'size' => filesize($tmp),
+                );
+                $onlineTmp = true;
+                register_shutdown_function('tpl_online_tmp_cleanup', $tmp);
+                /* 继续执行下面的 case 'install' 安装流程 */
+
             /* ---------- 安装模板 ---------- */
             case 'install':
-                $file = isset($_FILES['zip']) ? $_FILES['zip'] : null;
+                $file = isset($file) && is_array($file) ? $file : (isset($_FILES['zip']) ? $_FILES['zip'] : null);
                 $limitMb = max(1, (int)$dou->Info('upload_size'));
                 if (!$file || !isset($file['tmp_name']) || $file['error'] !== UPLOAD_ERR_OK) {
                     $msg = '未接收到模板压缩包（或上传失败，错误码 ' . ($file ? (int)$file['error'] : -1) . '）';
                     $msgType = 'error';
                     break;
                 }
-                if (!is_uploaded_file($file['tmp_name'])) {
+                if (!$onlineTmp && !is_uploaded_file($file['tmp_name'])) {
                     $msg = '上传文件校验失败';
                     $msgType = 'error';
                     break;
@@ -826,6 +1038,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ));
 
                 tpl_rmdir($tmpDir);
+                if ($onlineTmp) {
+                    @unlink($file['tmp_name']);
+                }
 
                 $dou->OpLog('安装前台模板', '模板名=' . $tplName . '，来源文件=' . $file['name']
                     . $sqlInfo . $assetInfo . $adminInfo . $kernlInfo);
@@ -1079,6 +1294,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+/* ---------------- 在线模板列表 AJAX（页面先打开，列表后台读取） ---------------- */
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'online' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        header('X-Content-Type-Options: nosniff');
+    }
+    $ajaxServer = tpl_online_server($dou);
+    $ajaxErr = '';
+    $ajaxList = tpl_remote_templates($ajaxServer, $ajaxErr);
+    echo json_encode(array(
+        'ok'        => $ajaxList !== false,
+        'server'    => $ajaxServer,
+        'templates' => $ajaxList === false ? array() : $ajaxList,
+        'total'     => $ajaxList === false ? 0 : count($ajaxList),
+        'error'     => $ajaxErr,
+    ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 /* 绑定列表 */
 $bindings = array();
 $res = $dou->query("SELECT `id`,`address`,`template_path`,`bind_params` FROM `zd_bindaddress` ORDER BY `id` ASC");
@@ -1098,6 +1336,26 @@ if ($editId > 0) {
         }
     }
 }
+$tplTab = isset($_GET['tab']) && in_array($_GET['tab'], array('list', 'local', 'online', 'bind'), true)
+    ? (string)$_GET['tab'] : 'list';
+if (isset($_GET['edit'])) {
+    $tplTab = 'bind';
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $act = isset($_POST['action']) ? (string)$_POST['action'] : '';
+    if ($act === 'install') {
+        $tplTab = 'local';
+    } elseif ($act === 'online_install') {
+        $tplTab = 'online';
+    } elseif ($act === 'bind_add' || $act === 'bind_edit' || $act === 'bind_del') {
+        $tplTab = 'bind';
+    } elseif ($act === 'set_default' || $act === 'remove') {
+        $tplTab = 'list';
+    }
+}
+$onlineServer = tpl_online_server($dou);
+/* 在线列表不再在页面渲染时同步拉取，统一由页面加载后的 AJAX 读取，避免后台页面被远程超时卡住。 */
+
 $editParams = '';
 if ($editRow && !empty($editRow['bind_params'])) {
     $decoded = json_decode($editRow['bind_params'], true);
@@ -1117,6 +1375,15 @@ if ($editRow && !empty($editRow['bind_params'])) {
         <?php echo h($msg); ?>
       </div>
     <?php endif; ?>
+
+    <ul class="nav nav-tabs" role="tablist" style="margin-bottom:16px">
+      <li role="presentation" class="<?php echo $tplTab === 'list' ? 'active' : ''; ?>"><a href="index.php?/system/template&amp;tab=list">已安装模板</a></li>
+      <li role="presentation" class="<?php echo $tplTab === 'local' ? 'active' : ''; ?>"><a href="index.php?/system/template&amp;tab=local">本地安装</a></li>
+      <li role="presentation" class="<?php echo $tplTab === 'online' ? 'active' : ''; ?>"><a href="index.php?/system/template&amp;tab=online">在线安装</a></li>
+      <li role="presentation" class="<?php echo $tplTab === 'bind' ? 'active' : ''; ?>"><a href="index.php?/system/template&amp;tab=bind">域名绑定</a></li>
+    </ul>
+    <div class="tab-content">
+    <div class="tab-pane fade <?php echo $tplTab === 'list' ? 'in active' : ''; ?>" id="tab-tpl-list">
 
     <div class="box-content">
       <h4 class="page-title">已安装的前台模板</h4>
@@ -1164,7 +1431,9 @@ if ($editRow && !empty($editRow['bind_params'])) {
         </tbody>
       </table>
     </div>
+    </div>
 
+    <div class="tab-pane fade <?php echo $tplTab === 'local' ? 'in active' : ''; ?>" id="tab-tpl-local">
     <div class="box-content" style="margin-top:20px">
       <h4 class="page-title">安装模板（zip）</h4>
       <p class="text-muted">
@@ -1181,7 +1450,30 @@ if ($editRow && !empty($editRow['bind_params'])) {
         <span class="text-muted">大小上限：<?php echo (int)$dou->Info('upload_size'); ?> MB</span>
       </form>
     </div>
+    </div>
 
+    <div class="tab-pane fade <?php echo $tplTab === 'online' ? 'in active' : ''; ?>" id="tab-tpl-online">
+    <div class="box-content" style="margin-top:20px">
+      <h4 class="page-title">模块在线安装</h4>
+      <p class="text-muted">
+        在线服务器：<code><?php echo h($onlineServer); ?></code>
+        <a href="index.php?/system/setting" style="margin-left:6px">到“系统设置 → 更新与模块”修改</a><br>
+        会依次尝试 <code>templates.json / template/list.json / templates/list.json / template.json / modules.json / index.json</code>，
+        列表字段支持 <code>name / title / version / author / description / download / size</code>。
+      </p>
+      <p>
+        <button type="button" class="btn btn-default btn-sm" id="tpl-online-refresh">刷新模块列表</button>
+        <span class="text-muted">下载地址支持相对路径，会按列表地址自动补全。</span>
+      </p>
+
+      <div id="tpl-online-box" data-autoload="<?php echo $tplTab === 'online' ? '1' : '0'; ?>">
+        <div class="alert alert-info">正在读取在线模块列表…</div>
+      </div>
+      <div id="tpl-online-csrf" style="display:none"><?php echo sm_csrf_field(); ?></div>
+    </div>
+    </div>
+
+    <div class="tab-pane fade <?php echo $tplTab === 'bind' ? 'in active' : ''; ?>" id="tab-tpl-bind">
     <div class="box-content" style="margin-top:20px">
       <h4 class="page-title">域名 → 模板 绑定</h4>
       <form method="post" action="#" class="form-x">
@@ -1267,5 +1559,158 @@ if ($editRow && !empty($editRow['bind_params'])) {
         </tbody>
       </table>
     </div>
+    </div>
+    </div>
   </div>
 </div>
+
+<script>
+(function () {
+    var box = document.getElementById('tpl-online-box');
+    if (!box) { return; }
+
+    var btn = document.getElementById('tpl-online-refresh');
+    var csrfBox = document.getElementById('tpl-online-csrf');
+    var csrfInput = csrfBox ? csrfBox.querySelector('input[name="csrf"]') : null;
+    var token = csrfInput ? csrfInput.value : '';
+    var loading = false;
+
+    function node(tag, cls, text) {
+        var el = document.createElement(tag);
+        if (cls) { el.className = cls; }
+        if (text !== undefined && text !== null) { el.textContent = String(text); }
+        return el;
+    }
+
+    function hidden(name, value) {
+        var el = document.createElement('input');
+        el.type = 'hidden';
+        el.name = name;
+        el.value = value;
+        return el;
+    }
+
+    function alertBox(type, text, server) {
+        var wrap = node('div', 'alert alert-' + type);
+        wrap.appendChild(node('div', '', text));
+        if (server) {
+            var sub = node('div', '', '服务器：' + server);
+            sub.style.marginTop = '6px';
+            sub.style.fontSize = '12px';
+            sub.style.color = '#8a94a6';
+            wrap.appendChild(sub);
+        }
+        return wrap;
+    }
+
+    function card(item) {
+        var wrap = node('div');
+        wrap.style.cssText = 'border:1px solid #e6e9f0;border-radius:8px;padding:14px 16px;margin-bottom:12px;background:#fff';
+
+        var h = node('h5');
+        h.style.cssText = 'margin:0 0 6px;font-size:15px';
+        h.appendChild(document.createTextNode(item.title || item.name || ''));
+        var ver = node('span', '', ' v' + (item.version || '-'));
+        ver.style.cssText = 'color:#98a2b3;font-weight:400';
+        h.appendChild(ver);
+        if (item.installed) {
+            h.appendChild(document.createTextNode(' '));
+            h.appendChild(node('span', 'label label-success', '已安装'));
+        }
+        wrap.appendChild(h);
+
+        var meta = node('div', '', '目录：' + (item.name || '') + '　作者：' + (item.author || '-')
+            + (item.size ? '　大小：' + item.size : ''));
+        meta.style.cssText = 'color:#8a94a6;font-size:12px;margin-bottom:6px';
+        wrap.appendChild(meta);
+
+        if (item.description) {
+            var desc = node('div', '', item.description);
+            desc.style.cssText = 'color:#7a8699;font-size:12px;line-height:1.7';
+            wrap.appendChild(desc);
+        }
+
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = '#';
+        form.style.marginTop = '8px';
+        form.appendChild(hidden('csrf', token));
+        form.appendChild(hidden('action', 'online_install'));
+        form.appendChild(hidden('url', item.download || ''));
+        form.appendChild(hidden('name', item.name || ''));
+        form.onsubmit = function () {
+            return window.confirm('确定在线安装模块 ' + (item.name || '') + ' 吗？');
+        };
+        var submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'btn btn-primary btn-xs';
+        submit.textContent = item.installed ? '在线升级/重装' : '在线安装';
+        form.appendChild(submit);
+        wrap.appendChild(form);
+
+        return wrap;
+    }
+
+    function render(data) {
+        box.innerHTML = '';
+        if (!data) {
+            box.appendChild(alertBox('danger', '读取失败：接口返回内容无法解析。'));
+            return;
+        }
+        if (!data.ok) {
+            box.appendChild(alertBox('danger', '读取失败：' + (data.error || '未知错误'), data.server || ''));
+            return;
+        }
+        if (!data.templates || !data.templates.length) {
+            box.appendChild(alertBox('warning', '服务器没有返回可安装模块。', data.server || ''));
+            return;
+        }
+        for (var i = 0; i < data.templates.length; i++) {
+            box.appendChild(card(data.templates[i]));
+        }
+    }
+
+    function load() {
+        if (loading) { return; }
+        loading = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '读取中…';
+        }
+        box.innerHTML = '';
+        box.appendChild(alertBox('info', '正在读取在线模块列表…'));
+
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'template_online.php?_=' + Date.now(), true);
+        xhr.timeout = 20000;
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) { return; }
+            loading = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '刷新模块列表';
+            }
+            if (xhr.status !== 200) {
+                render({ok: false, error: '接口返回 HTTP ' + xhr.status, server: ''});
+                return;
+            }
+            var data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) {}
+            render(data);
+        };
+        xhr.ontimeout = function () {
+            loading = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '刷新模块列表';
+            }
+            render({ok: false, error: '读取超时，请检查更新服务器地址是否可访问。', server: ''});
+        };
+        xhr.send();
+    }
+
+    if (btn) { btn.onclick = load; }
+    if (box.getAttribute('data-autoload') === '1') { load(); }
+})();
+</script>
+

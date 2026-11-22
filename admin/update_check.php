@@ -1,7 +1,13 @@
 <?php
 /* 版本更新 · 检查接口（仅后台登录用户可访问，返回 JSON） */
+if (!ob_get_level()) {
+    ob_start();
+}
 require __DIR__ . '/../kernl/Init.php';
 
+while (ob_get_level() > 0) {
+    ob_end_clean();
+}
 if (!headers_sent()) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate');

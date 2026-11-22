@@ -30,6 +30,7 @@ class Updater
     const DEFAULT_SERVER = 'http://update.csource.com.cn:81/';
     const PRODUCT        = 'source';
     const CHECK_TTL      = 300;       // 检查结果缓存 5 分钟
+    protected static $httpFail = '';  // 最近一次 HTTP 请求的失败类型：connect / http
 
     /* ---------------- 设置 ---------------- */
 
@@ -118,9 +119,13 @@ class Updater
 
         $lastErr = '';
         foreach ($endpoints as $url) {
-            $raw = self::http($url, 6);
+            $raw = self::http($url, 3);
             if ($raw === '') {
-                $lastErr = '无法连接更新服务器';
+                $lastErr = self::$httpFail === 'connect' ? '无法连接更新服务器' : '更新服务器返回异常（HTTP 错误或空响应）';
+                /* 连接层失败说明同一台服务器后续地址也不会通，不再逐个等超时 */
+                if (self::$httpFail === 'connect') {
+                    break;
+                }
                 continue;
             }
             $data = json_decode($raw, true);
@@ -457,6 +462,7 @@ class Updater
 
     protected static function http($url, $timeout = 6)
     {
+        self::$httpFail = '';
         $ua = 'SourceCenter-Updater/' . self::PRODUCT;
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
@@ -465,7 +471,7 @@ class Updater
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS      => 4,
                 CURLOPT_TIMEOUT        => $timeout,
-                CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_CONNECTTIMEOUT => min(2, max(1, (int)$timeout)),
                 CURLOPT_SSL_VERIFYPEER => false,
                 CURLOPT_USERAGENT      => $ua,
             ));
@@ -475,11 +481,16 @@ class Updater
             if ($raw !== false && $code >= 200 && $code < 400) {
                 return (string)$raw;
             }
+            self::$httpFail = $code === 0 ? 'connect' : 'http';
             return '';
         }
         $ctx = stream_context_create(array('http' => array('timeout' => $timeout, 'user_agent' => $ua)));
         $raw = @file_get_contents($url, false, $ctx);
-        return $raw === false ? '' : (string)$raw;
+        if ($raw === false) {
+            self::$httpFail = 'connect';
+            return '';
+        }
+        return (string)$raw;
     }
 
     /** 拆分 SQL（处理引号/反引号/注释），与模板安装器同一套规则 */
