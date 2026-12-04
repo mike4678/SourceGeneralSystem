@@ -226,10 +226,45 @@ class ReleaseCenter
     }
 
     /**
+     * 允许的包内扩展名：代码/文档固定白名单
+     * + 后台「上传框架」zd_system_setting.upload_frame 配置的扩展名（音频、视频等）
+     */
+    public static function allowExts($db = null)
+    {
+        $allow = array('php', 'html', 'htm', 'css', 'js', 'json', 'sql', 'txt', 'md', 'png', 'jpg', 'jpeg',
+            'gif', 'ico', 'svg', 'webp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'map', 'ini', 'xml', 'lock',
+            'example', 'yml', 'yaml', 'htaccess', 'db', 'log', 'csv', 'scss', 'sass', 'less', 'styl', 'gitignore', 'lrc');
+
+        if (!$db && isset($GLOBALS['db'])) {
+            $db = $GLOBALS['db'];
+        }
+        $raw = '';
+        if ($db && method_exists($db, 'query') && method_exists($db, 'fetch_assoc')) {
+            $res = @$db->query("SELECT `value` FROM `zd_system_setting` WHERE `vars` = 'upload_frame' LIMIT 1");
+            if ($res && ($row = $db->fetch_assoc($res)) && isset($row['value'])) {
+                $raw = (string)$row['value'];
+            }
+        }
+        foreach (explode('|', $raw) as $item) {
+            $parts = explode(';', $item);
+            if (count($parts) < 2) {
+                continue;
+            }
+            foreach (preg_split('/[、,，\s]+/u', trim((string)$parts[1])) as $ext) {
+                $ext = strtolower(trim(str_replace('.', '', (string)$ext)));
+                if ($ext !== '' && preg_match('/^[a-z0-9]{1,12}$/', $ext)) {
+                    $allow[] = $ext;
+                }
+            }
+        }
+        return array_values(array_unique($allow));
+    }
+
+    /**
      * 轻量校验 zip：拒绝越界路径、绝对路径、空字节和危险扩展名
      * @return array [bool ok, string error]
      */
-    public static function scanZip($file)
+    public static function scanZip($file, $db = null)
     {
         if (!class_exists('ZipArchive')) {
             return array(false, '服务器未启用 ZipArchive 扩展');
@@ -238,9 +273,7 @@ class ReleaseCenter
         if ($zip->open($file) !== true) {
             return array(false, '压缩包无法打开，可能已损坏');
         }
-        $allow = array('php', 'html', 'htm', 'css', 'js', 'json', 'sql', 'txt', 'md', 'png', 'jpg', 'jpeg',
-            'gif', 'ico', 'svg', 'webp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'map', 'ini', 'xml', 'lock',
-            'example', 'yml', 'yaml', 'htaccess', 'db', 'log', 'csv', 'scss', 'sass', 'less', 'styl', 'gitignore');
+        $allow = self::allowExts($db);
         $bad = '';
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entry = str_replace('\\', '/', (string)$zip->getNameIndex($i));

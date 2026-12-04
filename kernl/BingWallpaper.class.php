@@ -19,7 +19,7 @@
 class BingWallpaper
 {
     const CACHE_TTL = 21600;   // 6 小时
-    const DAILY_PROXY = 'https://bing.xinac.net/api/today?format=jpg'; // 服务器出网失败时由浏览器直连的每日图代理
+    const API = 'https://bing.biturl.top/?resolution=1920x1080&format=json'; // Bing 每日一图接口（JSON），唯一外网图片接口
 
     protected static $memo = null;
 
@@ -37,7 +37,6 @@ class BingWallpaper
         $fallback = isset($options['fallback']) ? (string)$options['fallback'] : '';
         $force    = !empty($options['force']);
         $today    = date('Ymd');
-        $archBase = 'HPImageArchive.aspx?format=js&idx=0&n=1&mkt=' . rawurlencode($mkt);
 
         $empty = array(
             'url'       => $fallback,
@@ -51,32 +50,59 @@ class BingWallpaper
 
         $cacheFile = self::cacheFile();
         $cached    = self::readCache($cacheFile);
+        /* 旧接口缓存或旧代理缓存，直接忽略一次，确保只使用 bing.biturl.top */
+        if ($cached && ((!isset($cached['source']) || $cached['source'] !== 'biturl')
+            || self::isLegacyProxy(isset($cached['url']) ? $cached['url'] : ''))) {
+            $cached = null;
+        }
         if ($cached && !empty($cached['local']) && !empty($cached['local_rel'])
             && !is_file(ROOT_PATH . $cached['local_rel'])) {
             $cached = null;   // 缓存指向的本地图已丢失，重新获取
         }
         if (!$force && $cached && !empty($cached['url']) && !empty($cached['time'])) {
             $cachedDay = !empty($cached['day']) ? (string)$cached['day'] : date('Ymd', (int)$cached['time']);
-            // 跨天后不再直接使用旧缓存，必须重新请求当天图片
-            if ($cachedDay === $today && (time() - (int)$cached['time']) < self::CACHE_TTL) {
+            // 同一天直接使用缓存，避免每次打开登录页都去请求 Bing（跨天才刷新）
+            if ($cachedDay === $today) {
+                $cachedUrl = (string)$cached['url'];
+                if (!empty($cached['proxy']) || self::isLegacyProxy($cachedUrl)) {
+                    $cached['url'] = $fallback;
+                    $cached['proxy'] = false;
+                }
                 self::$memo = $cached;
                 return $cached;
             }
         }
 
-        $raw = '';
-        foreach (array(
-            'http://www.bing.com/',
-            'http://cn.bing.com/',
-            'https://www.bing.com/',
-            'https://cn.bing.com/',
-        ) as $base) {
-            $raw = self::http($base . $archBase);
-            if ($raw !== '') {
-                break;
+        // 主接口：bing.biturl.top（按用户指定地址，直接返回 url / copyright）
+        $raw  = self::http(self::API);
+        $data = $raw !== '' ? json_decode($raw, true) : null;
+
+        // 主接口在部分服务器网络下可能无法连接，回退到 Bing 官方每日一图接口，保证壁纸仍能更新
+        if (!is_array($data) || (empty($data['url']) && empty($data['images'][0]['url']))) {
+            foreach (array(
+                'https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN',
+                'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN',
+            ) as $fallbackApi) {
+                $raw = self::http($fallbackApi);
+                $data = $raw !== '' ? json_decode($raw, true) : null;
+                if (is_array($data) && !empty($data['images'][0]['url'])) {
+                    break;
+                }
             }
         }
-        $data = $raw !== '' ? json_decode($raw, true) : null;
+
+        if (is_array($data) && !empty($data['url'])) {
+            /* bing.biturl.top 格式：{"start_date":"20261202","end_date":"20261203","url":"https://...","copyright":"..."} */
+            $img = array(
+                'url'        => (string)$data['url'],
+                'title'      => isset($data['title']) ? (string)$data['title'] : '',
+                'copyright'  => isset($data['copyright']) ? (string)$data['copyright'] : '',
+                'startdate'  => isset($data['start_date']) ? (string)$data['start_date'] : $today,
+            );
+            $data = array('images' => array($img));
+        } elseif (is_array($data) && !empty($data['images'][0]['url'])) {
+            /* 兼容 Bing 官方 HPImageArchive 旧格式 */
+        }
 
         if (empty($data['images'][0]['url'])) {
             $cachedDay = ($cached && !empty($cached['time'])
@@ -87,25 +113,25 @@ class BingWallpaper
                 return $cached;
             }
 
-            // 服务器完全出网失败时，不再把旧图当“今天”的图；改由浏览器直连每日图代理
-            $proxy = self::DAILY_PROXY;
-            $localRel = self::localRel($today);
-            $localOk  = self::download($proxy, ROOT_PATH . $localRel);
+            // 取不到当天图时优先返回调用方指定的本地图（SearchCenter 等模板依赖此行为）
+            $fallbackUrl = trim((string)$fallback);
+            if ($fallbackUrl === '' && is_file(ROOT_PATH . 'images/login-bg.jpg')) {
+                $fallbackUrl = self::localUrl('images/login-bg.jpg');
+            }
             $result = array(
-                'url'       => $localOk ? self::localUrl($localRel) . '?d=' . $today : $proxy,
+                'url'       => $fallbackUrl,
                 'title'     => '',
                 'copyright' => '',
                 'date'      => $today,
                 'bing_date' => '',
                 'day'       => $today,
-                'local'     => $localOk,
+                'local'     => false,
                 'cached'    => false,
-                'proxy'     => !$localOk,
+                'proxy'     => false,
                 'time'      => time(),
-                'remote'    => $proxy,
-                'local_rel' => $localOk ? $localRel : '',
+                'remote'    => '',
+                'local_rel' => '',
             );
-            self::writeCache($cacheFile, $result);
             self::$memo = $result;
             return $result;
         }
@@ -126,7 +152,9 @@ class BingWallpaper
         $localOk   = self::download($remote, ROOT_PATH . $localRel);
 
         $result = array(
-            'url'       => $localOk ? self::localUrl($localRel) . '?d=' . $today : self::DAILY_PROXY,
+            'url'       => $localOk ? self::localUrl($localRel) . '?d=' . $today
+                            : ($fallback !== '' ? $fallback
+                                : (is_file(ROOT_PATH . 'images/login-bg.jpg') ? self::localUrl('images/login-bg.jpg') : '')),
             'title'     => isset($img['title']) ? (string)$img['title'] : '',
             'copyright' => isset($img['copyright']) ? (string)$img['copyright'] : '',
             'date'      => $today,
@@ -134,10 +162,11 @@ class BingWallpaper
             'day'       => $today,
             'local'     => $localOk,
             'cached'    => false,
-            'proxy'     => !$localOk,
+            'proxy'     => false,
             'time'      => time(),
             'remote'    => $remote,
             'local_rel' => $localOk ? $localRel : '',
+            'source'    => 'biturl',
         );
 
         self::writeCache($cacheFile, $result);
@@ -164,6 +193,65 @@ class BingWallpaper
             . '/*bing-daily-20261121*/';
     }
 
+    /**
+     * 登录页专用：不发起任何网络请求，保证首屏秒开。
+     * 优先用当天已下载到本地的图；没有本地图时直接让浏览器加载每日图代理。
+     * 绝不因为 Bing 接口慢/超时而阻塞登录页。
+     */
+    /** 只读本地缓存，不做网络请求；供登录页异步接口使用 */
+    public static function fastInfo()
+    {
+        $today = date('Ymd');
+        $rel = self::localRel($today);
+        $cache = self::readCache(self::cacheFile());
+        $url = '';
+        $title = '';
+        $copyright = '';
+        if (is_file(ROOT_PATH . $rel) && filesize(ROOT_PATH . $rel) > 10240) {
+            $url = self::localUrl($rel) . '?d=' . $today;
+        } elseif ($cache && !empty($cache['local_rel']) && is_file(ROOT_PATH . $cache['local_rel'])) {
+            $url = self::localUrl($cache['local_rel']) . '?d=' . $today;
+        } elseif ($cache && !empty($cache['url']) && !self::isLegacyProxy($cache['url'])) {
+            $url = (string)$cache['url'];
+        }
+        if ($cache && !empty($cache['title'])) { $title = (string)$cache['title']; }
+        if ($cache && !empty($cache['copyright'])) { $copyright = (string)$cache['copyright']; }
+        $fallback = is_file(ROOT_PATH . 'images/login-bg.jpg') ? 'images/login-bg.jpg' : '';
+        if ($url === '') { $url = $fallback; }
+        return array('url' => $url, 'fallback' => $fallback, 'title' => $title, 'copyright' => $copyright);
+    }
+
+    public static function fastCss($options = array())
+    {
+        $today = date('Ymd');
+        $cache = self::readCache(self::cacheFile());
+        $url = '';
+
+        $localRel = self::localRel($today);
+        if (is_file(ROOT_PATH . 'images/login-bg-thumb.jpg')) {
+            /* 内置缩略图直接内联，首屏立即有图，后续再由 bing_bg.php 异步换成当天大图 */
+            $thumb = @file_get_contents(ROOT_PATH . 'images/login-bg-thumb.jpg');
+            $url = $thumb !== false ? 'data:image/jpeg;base64,' . base64_encode($thumb) : self::localUrl('images/login-bg.jpg') . '?v=20261203';
+        } elseif ($cache && !empty($cache['local_rel']) && is_file(ROOT_PATH . $cache['local_rel'])) {
+            $url = self::localUrl($cache['local_rel']) . '?d=' . $today;
+        } elseif (is_file(ROOT_PATH . $localRel) && filesize(ROOT_PATH . $localRel) > 10240) {
+            $url = self::localUrl($localRel) . '?d=' . $today;
+        } elseif (is_file(ROOT_PATH . 'images/login-bg.jpg')) {
+            $url = self::localUrl('images/login-bg.jpg') . '?v=20261203';
+        } elseif (!empty($cache['url']) && !self::isLegacyProxy($cache['url'])
+            && preg_match('#^https?://#i', (string)$cache['url'])) {
+            $url = (string)$cache['url'];
+        }
+
+        $css = 'background-color:#0d1626;';
+        if ($url !== '') {
+            $css .= 'background-image:linear-gradient(135deg,rgba(8,16,30,.55),rgba(8,16,30,.2)),url("' . self::esc($url) . '");'
+                . 'background-position:center center;background-size:cover;background-repeat:no-repeat;'
+                . 'background-attachment:fixed;';
+        }
+        return $css . '/*bing-fast-20261203*/';
+    }
+
     /** 返回 <style> 片段（兼容旧页面直接用 echo 的方式） */
     public static function style($options = array())
     {
@@ -172,6 +260,12 @@ class BingWallpaper
     }
 
     /* ---------------- 内部实现 ---------------- */
+
+    /** 历史版本曾使用的第三方代理，读到即视为无效缓存 */
+    protected static function isLegacyProxy($url)
+    {
+        return strpos((string)$url, 'bing.xinac.net') !== false;
+    }
 
     protected static function cacheFile()
     {
@@ -281,7 +375,7 @@ class BingWallpaper
             curl_setopt_array($ch, array(
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_TIMEOUT        => 4,
+                CURLOPT_TIMEOUT        => 3,
                 CURLOPT_CONNECTTIMEOUT => 2,
                 CURLOPT_SSL_VERIFYPEER => false,
                 CURLOPT_SSL_VERIFYHOST => false,

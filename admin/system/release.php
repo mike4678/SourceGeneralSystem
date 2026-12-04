@@ -88,7 +88,7 @@ function rc_upload_package($field, $product, $version, $dou, &$err)
         return null;
     }
 
-    list($zipOk, $zipErr) = ReleaseCenter::scanZip($f['tmp_name']);
+    list($zipOk, $zipErr) = ReleaseCenter::scanZip($f['tmp_name'], $db);
     if (!$zipOk) {
         $err = $zipErr;
         return null;

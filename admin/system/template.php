@@ -21,6 +21,36 @@ function tpl_name_ok($name)
     return is_string($name) && preg_match('/^[A-Za-z0-9_\-]{1,40}$/', $name) === 1 && $name !== '_removed';
 }
 
+/**
+ * 允许的文件扩展名：代码/文档/图片/字体固定白名单
+ * + 后台「上传框架」zd_system_setting.upload_frame 里配置的扩展名（音频、视频等）。
+ * 配置格式：接口名;扩展名（、分隔）;保存目录，多项以 | 分隔。
+ */
+function tpl_allow_exts($dou)
+{
+    $allow = array('json', 'txt', 'md', 'sql', 'html', 'htm', 'php', 'css', 'js', 'png', 'jpg', 'jpeg',
+        'gif', 'ico', 'svg', 'webp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'map', 'ini', 'xml', 'lock',
+        'example', 'yml', 'yaml', 'htaccess', 'db', 'log', 'csv', 'scss', 'sass', 'less', 'styl', 'gitignore', 'lrc');
+
+    $raw = '';
+    if (is_object($dou) && method_exists($dou, 'Info')) {
+        $raw = (string)$dou->Info('upload_frame');
+    }
+    foreach (explode('|', $raw) as $item) {
+        $parts = explode(';', $item);
+        if (count($parts) < 2) {
+            continue;
+        }
+        foreach (preg_split('/[、,，\s]+/u', trim((string)$parts[1])) as $ext) {
+            $ext = strtolower(trim(str_replace('.', '', (string)$ext)));
+            if ($ext !== '' && preg_match('/^[a-z0-9]{1,12}$/', $ext)) {
+                $allow[] = $ext;
+            }
+        }
+    }
+    return array_values(array_unique($allow));
+}
+
 /** 读取模板 template.json 里的版本号 */
 function tpl_version($dir)
 {
@@ -823,9 +853,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
                 }
 
-                // 逐条校验
-                $allowExt = array('json', 'txt', 'md', 'sql', 'html', 'htm', 'php', 'css', 'js', 'png', 'jpg', 'jpeg',
-                    'gif', 'ico', 'svg', 'webp', 'woff', 'woff2', 'ttf', 'eot', 'map', 'ini');
+                // 逐条校验（代码/文档白名单 + 后台「上传框架」upload_frame 配置的扩展名）
+                $allowExt = tpl_allow_exts(isset($dou) ? $dou : null);
                 $bad = '';
                 for ($i = 0; $i < $zip->numFiles; $i++) {
                     $entry = $zip->getNameIndex($i);

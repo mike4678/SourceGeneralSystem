@@ -30,10 +30,14 @@ if (strpos($ref, '//') !== false || strpos($ref, '..') !== false || strpos($ref,
 }
 
 require_once ROOT_PATH . 'kernl/BingWallpaper.class.php';
-$bingCss = BingWallpaper::css(array('fallback' => '../images/login-bg.jpg'));
+$bingCss = BingWallpaper::fastCss(array('fallback' => '../images/login-bg.jpg'));
 if ($bingCss === '') {
-    $bingCss = 'background:#0f1728 url("../images/login-bg.jpg") center center / cover no-repeat fixed;';
+    $bingCss = 'background:#0d1626 url("../images/login-bg.jpg") center center / cover no-repeat fixed;';
 }
+
+/* 验证码直接内联，避免浏览器再发一次 code.php 请求而等待 */
+require_once ROOT_PATH . 'kernl/CaptchaSvg.php';
+$captchaData = 'data:image/svg+xml;base64,' . base64_encode(qm_captcha_svg());
 
 $var = '<div class="login-page">
   <div class="login-container">
@@ -50,7 +54,7 @@ $var = '<div class="login-page">
             <label class="border" for="cbi-input-password"></label>
           </div>
                           <div class="input-group user-icon" id="code">
-            <input class="cbi-input-user" id="vaildcode" type="text" name="vaildcode" style="width:80%;height:30px;display:inline"><img src="code.php" id="showcode" onclick="GetCode();">
+            <input class="cbi-input-user" id="vaildcode" type="text" name="vaildcode" style="width:80%;height:30px;display:inline"><img src="'.$captchaData.'" id="showcode" onclick="GetCode();">
           </div>
             <div class="rem_sub" id="rem_sub" style=\'margin-top: -10px;\'>
 		<input type="checkbox" name="save_me" id="save_me">
@@ -112,6 +116,21 @@ body.login .login-page { position: relative; z-index: 1; }
 <?php echo $var; ?>
 <script>
 $(function(){
+	/* 动态壁纸只读取指定接口，不再调用 bing_bg.php 或任何第三方代理 */
+	if (window.fetch) {
+		fetch('https://bing.biturl.top/?resolution=1920x1080&format=json', { cache: 'no-store' })
+			.then(function (r) { return r.json(); })
+			.then(function (d) {
+				if (!d || !d.url) { return; }
+				var u = String(d.url).replace(/"/g, '%22').replace(/'/g, '%27');
+				var bg = 'linear-gradient(135deg,rgba(8,16,30,.55),rgba(8,16,30,.2)),url("' + u + '")';
+				var img = new Image();
+				img.onload = function () { document.body.style.backgroundImage = bg; };
+				img.src = d.url;
+			})
+			.catch(function () {});
+	}
+
 	$(".sub_button").on('click',  function(event) {
 		event.preventDefault();
 		var user = $('#cbi-input-user').val();

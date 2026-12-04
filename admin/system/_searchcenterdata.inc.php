@@ -154,6 +154,12 @@ $baseUrl  = $routeUrl . '&kw=' . urlencode($kw) . '&page=';
             <option value="2">2 · 可疑</option>
             <option value="1">1 · 危险</option>
         </select>
+        <?php elseif ($field === 'DIGITALSIGNATURE'): ?>
+        <select class="form-control input-sm" name="f_<?php echo h($field); ?>">
+            <option value="">未知</option>
+            <option value="Y">Y · 有数字签名</option>
+            <option value="N">N · 无数字签名</option>
+        </select>
         <?php else: ?>
         <input type="text" class="form-control input-sm" name="f_<?php echo h($field); ?>" style="width:200px"
                placeholder="<?php echo h($def['labels'][$field]); ?>">
@@ -196,8 +202,14 @@ $baseUrl  = $routeUrl . '&kw=' . urlencode($kw) . '&page=';
     <tr>
         <?php if ($def['pk'] !== ''): ?><td><?php echo (int)$row[$def['pk']]; ?></td><?php endif; ?>
         <?php foreach ($def['fields'] as $field): ?>
-        <td style="<?php echo in_array($field, array('binarydata', 'path', 'other'), true) ? 'word-break:break-all;max-width:420px' : ''; ?>">
-            <?php echo h(isset($row[$field]) ? $row[$field] : ''); ?>
+        <td style="<?php echo in_array($field, array('binarydata', 'path', 'other', 'DIGITALSIGNATURE_Data'), true) ? 'word-break:break-all;max-width:420px' : ''; ?>">
+            <?php
+            if ($field === 'DIGITALSIGNATURE') {
+                echo h($sc->processSignatureText(isset($row[$field]) ? $row[$field] : ''));
+            } else {
+                echo h(isset($row[$field]) ? $row[$field] : '');
+            }
+            ?>
         </td>
         <?php endforeach; ?>
         <td>
