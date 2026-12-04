@@ -91,6 +91,54 @@ function tpl_meta($dir, $name)
     return $meta;
 }
 
+/**
+ * 统计模板目录体积。
+ * 不递归扫描 static/media（歌曲/封面/视频可能非常多且大），
+ * 并限制扫描时间与文件数，避免模板管理页因目录过大而超时白屏。
+ */
+function tpl_dir_size($dir, $deadline = null)
+{
+    $size  = 0;
+    $files = 0;
+    if ($deadline === null) {
+        $deadline = microtime(true) + 1.5;
+    }
+    $stack = array($dir);
+
+    while (!empty($stack)) {
+        if (microtime(true) > $deadline || $files > 20000) {
+            break;
+        }
+        $cur = array_pop($stack);
+        $items = @scandir($cur);
+        if (!is_array($items)) {
+            continue;
+        }
+        foreach ($items as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $path = $cur . DIRECTORY_SEPARATOR . $item;
+            if (is_link($path)) {
+                continue;
+            }
+            if (is_dir($path)) {
+                $norm = str_replace('\\', '/', $path);
+                $base = strtolower($item);
+                if (strpos($norm, '/static/media') !== false
+                    || in_array($base, array('.git', 'node_modules', '_removed'), true)) {
+                    continue;
+                }
+                $stack[] = $path;
+            } elseif (is_file($path)) {
+                $size += (int)@filesize($path);
+                $files++;
+            }
+        }
+    }
+    return $size;
+}
+
 /** 列出已安装模板 */
 function tpl_list()
 {
@@ -102,6 +150,8 @@ function tpl_list()
     if (!is_array($items)) {
         return $out;
     }
+    // 所有模板共享 2 秒扫描预算，避免模板/媒体文件过多时整页超时白屏
+    $deadline = microtime(true) + 2.0;
     foreach ($items as $name) {
         if ($name === '.' || $name === '..' || $name === '_removed') {
             continue;
@@ -111,14 +161,7 @@ function tpl_list()
             continue;
         }
         $meta = tpl_meta($dir, $name);
-        $size = 0;
-        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
-        foreach ($it as $f) {
-            if ($f->isFile()) {
-                $size += (int)$f->getSize();
-            }
-        }
-        $meta['size'] = $size;
+        $meta['size'] = tpl_dir_size($dir);
         $out[$name] = $meta;
     }
     return $out;
