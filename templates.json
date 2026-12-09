@@ -1,5 +1,86 @@
 {
     "ok": true,
-    "templates": [],
-    "total": 0
+    "templates": [
+        {
+            "name": "softmanager",
+            "title": "软件管家",
+            "version": "1.0",
+            "author": "Source",
+            "description": "",
+            "download": "download.php?type=template&code=softmanager&version=1.0",
+            "url": "download.php?type=template&code=softmanager&version=1.0",
+            "package": "download.php?type=template&code=softmanager&version=1.0",
+            "size": "81.66 KB",
+            "size_bytes": 83624,
+            "md5": "dd734bee429a90f626749870c3218029",
+            "sha256": "a12d5df47d98471354633b245a51a13f146fb9487d1e78edcc2a642e59f33ba7",
+            "release_date": "2026-12-04",
+            "notes": ""
+        },
+        {
+            "name": "searchcenter",
+            "title": "在线搜索系统",
+            "version": "1.0",
+            "author": "Source",
+            "description": "",
+            "download": "download.php?type=template&code=searchcenter&version=1.0",
+            "url": "download.php?type=template&code=searchcenter&version=1.0",
+            "package": "download.php?type=template&code=searchcenter&version=1.0",
+            "size": "2.01 MB",
+            "size_bytes": 2107104,
+            "md5": "acb70a9e3af7c8357e88ee014a34ca81",
+            "sha256": "71e4d8c13f7939bbd1fe07864337143b0454c9520ec8bda9ca64ab590f0feb62",
+            "release_date": "2026-12-04",
+            "notes": ""
+        },
+        {
+            "name": "updatecenter",
+            "title": "更新中心",
+            "version": "1.0",
+            "author": "Source",
+            "description": "",
+            "download": "download.php?type=template&code=updatecenter&version=1.0",
+            "url": "download.php?type=template&code=updatecenter&version=1.0",
+            "package": "download.php?type=template&code=updatecenter&version=1.0",
+            "size": "9.21 KB",
+            "size_bytes": 9431,
+            "md5": "a52252ebe1032d440a9e56c1684493c6",
+            "sha256": "e283576c238960093b1e8415d56d3b6fc69f7459de676ba0fc1b09d1c9b5c1d2",
+            "release_date": "2026-12-04",
+            "notes": ""
+        },
+        {
+            "name": "wangzhidaohang",
+            "title": "网址导航",
+            "version": "1.0",
+            "author": "Source",
+            "description": "",
+            "download": "download.php?type=template&code=wangzhidaohang&version=1.0",
+            "url": "download.php?type=template&code=wangzhidaohang&version=1.0",
+            "package": "download.php?type=template&code=wangzhidaohang&version=1.0",
+            "size": "83.42 KB",
+            "size_bytes": 85423,
+            "md5": "7da375429a65d4e36946132db9bdfc1e",
+            "sha256": "d1994d8c1abaacbaa5dfbcb45244d6bdb3014b951333d4673e52836e100aa5c5",
+            "release_date": "2026-12-04",
+            "notes": ""
+        },
+        {
+            "name": "qqmusic",
+            "title": "音乐分享",
+            "version": "1.0",
+            "author": "Source",
+            "description": "",
+            "download": "download.php?type=template&code=qqmusic&version=1.0",
+            "url": "download.php?type=template&code=qqmusic&version=1.0",
+            "package": "download.php?type=template&code=qqmusic&version=1.0",
+            "size": "286.49 KB",
+            "size_bytes": 293365,
+            "md5": "804d7d986f9a62e5cbe50fd5ce02badb",
+            "sha256": "7dd628042af61e45693ef48a1567c4d72d52cfbc510c6d1eb25d49a9d12e8467",
+            "release_date": "2026-12-04",
+            "notes": ""
+        }
+    ],
+    "total": 5
 }

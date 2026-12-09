@@ -33,8 +33,8 @@ $host = htmlspecialchars($host, ENT_QUOTES, 'UTF-8');
 <body>
     <div class="card">
         <div class="icon">⛔</div>
-        <h1>后台访问被拦截</h1>
-        <p class="desc">当前访问的网址无权访问后台管理系统。<br>如需管理后台，请联系管理员把该域名加入后台访问白名单。</p>
+        <h1>请求被拦截</h1>
+        <p class="desc">当前访问的网址不在系统允许范围内。<br>如需访问，请联系管理员把该域名加入访问白名单。</p>
         <?php if ($host !== ''): ?>
         <div class="host">当前域名：<?php echo $host; ?></div>
         <?php endif; ?>

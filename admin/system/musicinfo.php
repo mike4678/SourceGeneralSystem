@@ -5,9 +5,33 @@
  * ---------------------------------------------------- */
 require __DIR__ . '/_musiccommon.inc.php';
 
+/* 兼容旧库：部分线上库的菜单仍指向旧文件名，打开站点设置时顺手纠正（幂等） */
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musicartist4.php' WHERE `t_e`='music' AND `m_e`='musicartist'");
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musicalbum4.php' WHERE `t_e`='music' AND `m_e`='musicalbum'");
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musiccomment2.php' WHERE `t_e`='music' AND `m_e`='musiccomment'");
+
 $notice     = '';
 $noticeType = 'success';
 $errors     = array();
+
+/* 评论设置：违禁词 + 新评论审核，独立于站点设置各选项夹的字段保存 */
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST'
+    && isset($_POST['act']) && $_POST['act'] === 'save_comment_settings') {
+    if (!sm_csrf_ok()) {
+        $notice     = '请求已过期（CSRF 校验失败），请刷新页面后重试。';
+        $noticeType = 'danger';
+    } else {
+        $banned = isset($_POST['music_comment_banned']) ? (string)$_POST['music_comment_banned'] : '';
+        $banned = trim(str_replace(array("\r\n", "\r"), "\n", $banned));
+        $banned = music_txt($banned, 2000);
+        $audit  = !empty($_POST['music_comment_audit']) ? '1' : '0';
+        $ok1 = music_set_setting($dou, 'music_comment_banned', $banned);
+        $ok2 = music_set_setting($dou, 'music_comment_audit', $audit);
+        $notice = ($ok1 && $ok2) ? '评论设置已保存。' : '保存失败，请检查数据库权限。';
+        $noticeType = ($ok1 && $ok2) ? 'success' : 'danger';
+        $dou->OpLog('修改音乐评论设置', '违禁词 ' . count($music->commentBannedWords()) . ' 个，审核=' . $audit, ($ok1 && $ok2) ? '成功' : '失败');
+    }
+}
 
 if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['Tab'])) {
     if (!sm_csrf_ok()) {
@@ -106,12 +130,15 @@ if ($activeTab === '' && isset($_POST['Tab'])) {
 if ($activeTab === '') {
     $activeTab = 'tab-music-base';
 }
-$tabs = array('tab-music-base', 'tab-music-look', 'tab-music-foot', 'tab-music-about');
+$tabs = array('tab-music-base', 'tab-music-look', 'tab-music-foot', 'tab-music-about', 'tab-music-comment');
 if (!in_array($activeTab, $tabs, true)) {
     $activeTab = 'tab-music-base';
 }
 
 $tablesOk = $music->tableExists('zd_music_track');
+
+$commentBanned = (string)$music->setting('music_comment_banned', '');
+$commentAudit  = (string)$music->setting('music_comment_audit', '0') === '1';
 
 $data = array(
     "TabName" => array("TabName" => "音乐站设置"),
@@ -119,6 +146,7 @@ $data = array(
     array("Name" => "外观设置", "tab" => 'tab-music-look', "active" => $activeTab === 'tab-music-look' ? 'active' : ''),
     array("Name" => "页脚与代码", "tab" => 'tab-music-foot', "active" => $activeTab === 'tab-music-foot' ? 'active' : ''),
     array("Name" => "关于页", "tab" => 'tab-music-about', "active" => $activeTab === 'tab-music-about' ? 'active' : ''),
+    array("Name" => "评论设置", "tab" => 'tab-music-comment', "active" => $activeTab === 'tab-music-comment' ? 'active' : ''),
 );
 $dou->FormCreate($data);
 ?>
@@ -269,6 +297,34 @@ $dou->FormCreate($data);
                 <p class="help-block" style="color:#888;margin:4px 0 0">纯文本，换行会保留。留空显示默认说明。</p>
             </div>
             <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit" style="margin-top:20px;">提交</button></div>
+        </form>
+    </div>
+
+    <!-- ============ 评论设置 ============ -->
+    <div class="tab-panel fade in <?php echo $activeTab === 'tab-music-comment' ? 'active' : ''; ?>" id="tab-music-comment">
+        <form method="post" class="form-x" action="index.php?/music/musicinfo&tab=tab-music-comment">
+            <?php echo sm_csrf_field(); ?>
+            <input type="hidden" name="act" value="save_comment_settings">
+
+            <div class="form-group">
+                <label for="music_comment_banned">评论违禁词</label>
+                <textarea class="form-control" id="music_comment_banned" name="music_comment_banned" rows="8"
+                          placeholder="每行一个；也支持中英文逗号、顿号、分号分隔。例如：&#10;广告词&#10;联系方式"><?php echo h($commentBanned); ?></textarea>
+                <p class="help-block" style="color:#888;margin:4px 0 0">
+                    前台提交评论时，昵称和评论内容会一起检查；命中任意一个词就拒绝提交，不区分大小写。
+                    当前生效 <b><?php echo count($music->commentBannedWords()); ?></b> 个词。
+                </p>
+            </div>
+            <div class="form-group">
+                <label style="font-weight:normal">
+                    <input type="checkbox" name="music_comment_audit" value="1"<?php echo $commentAudit ? ' checked' : ''; ?>>
+                    新评论需要审核后显示
+                </label>
+                <p class="help-block" style="color:#888;margin:4px 0 0">
+                    勾选后，新评论进入「评论管理 → 待审核」，点「通过」才会在前台展示；不勾选则直接显示。
+                </p>
+            </div>
+            <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit" style="margin-top:20px;">保存评论设置</button></div>
         </form>
     </div>
 </div>

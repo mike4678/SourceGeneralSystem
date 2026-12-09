@@ -1320,8 +1320,8 @@ if (!function_exists('music_ensure_upload_menu')) {
         if (defined('ROOT_PATH')) {
             $map = array(
                 'musictrack'    => 'system/musictrack2.php',
-                'musicartist'   => 'system/musicartist3.php',
-                'musicalbum'    => 'system/musicalbum3.php',
+                'musicartist'   => 'system/musicartist5.php',
+                'musicalbum'    => 'system/musicalbum5.php',
                 'musicplaylist' => 'system/musicplaylist2.php',
                 'musicbanner'   => 'system/musicbanner2.php',
             );

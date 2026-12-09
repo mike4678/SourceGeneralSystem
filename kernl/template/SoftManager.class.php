@@ -311,30 +311,7 @@ class SoftManager
     }
 
     /**
-     * 软件源目录（安装包 .zip 存放位置）
-     * 优先取后台“软件管家设置”里的 softmanager_sourcedir；
-     * 未设置时回落系统常量 LocalSource（原配置文件里的默认值，站点根 /software）
-     * @return string 统一成 / 分隔、无尾斜杠的路径
-     */
-    public function sourceDir()
-    {
-        $val = '';
-        // 1) 后台“软件管家设置 → 基础设置 → 软件源目录”（存 zd_system_setting）
-        $val = trim((string)$this->setting('softmanager_sourcedir', ''));
-        // 2) 系统常量 LocalSource（原配置文件默认值，站点根 /software）
-        if ($val === '') {
-            $val = defined('LocalSource') ? LocalSource : (ROOT_PATH . 'software');
-        }
-        $val = str_replace('\\', '/', $val);
-        $isAbsolute = (bool)preg_match('#^[A-Za-z]:/#', $val) || substr($val, 0, 1) === '/';
-        if (!$isAbsolute) {
-            $val = rtrim(str_replace('\\', '/', ROOT_PATH), '/') . '/' . ltrim($val, '/');
-        }
-        return rtrim($val, '/');
-    }
-
-    /**
-     * 解析本地安装包路径（安全）：<软件源目录>/<remark>.zip
+     * 解析本地安装包路径（安全）：<LocalSource>/<remark>.zip
      * @return array [ok, 绝对路径|错误码, 提示]
      */
     public function localPackage($row)
@@ -346,7 +323,7 @@ class SoftManager
             return array(false, 400, '下载文件名非法，已拦截。');
         }
 
-        $sourceDir = $this->sourceDir();
+        $sourceDir = rtrim(str_replace('\\', '/', LocalSource), '/');
         $realDir   = realpath($sourceDir);
         if ($realDir === false) {
             return array(false, 404, '软件源目录不存在：' . $sourceDir);

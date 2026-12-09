@@ -402,11 +402,74 @@ class SearchCenter
         return '未知';
     }
 
-    /** 进程查询 */
+    /** 进程查询：同名多版本时把精确同名排在前面，并按名称/版本排序 */
     public function processLookup($name)
     {
-        list($rows, $count) = $this->searchLikeRows('zd_process_list', 'p_name', $name, 200);
-        return array('rows' => $rows, 'count' => $count);
+        $name = $this->cleanText($name, 100);
+        $like = '%' . $this->likeEscape($name) . '%';
+        $rows = $this->allPrepare(
+            "SELECT * FROM `zd_process_list` WHERE `p_name` LIKE ?"
+            . " ORDER BY (`p_name` = ?) DESC, `p_name` ASC, `version` DESC LIMIT 200",
+            array($like, $name)
+        );
+        $kwLower = function_exists('mb_strtolower') ? mb_strtolower($name, 'UTF-8') : strtolower($name);
+        usort($rows, function ($a, $b) use ($kwLower) {
+            $an = isset($a['p_name']) ? (string)$a['p_name'] : '';
+            $bn = isset($b['p_name']) ? (string)$b['p_name'] : '';
+            $anLower = function_exists('mb_strtolower') ? mb_strtolower($an, 'UTF-8') : strtolower($an);
+            $bnLower = function_exists('mb_strtolower') ? mb_strtolower($bn, 'UTF-8') : strtolower($bn);
+            $exactA = ($anLower === $kwLower);
+            $exactB = ($bnLower === $kwLower);
+            if ($exactA !== $exactB) {
+                return $exactA ? -1 : 1;
+            }
+            $nameCmp = strnatcasecmp($an, $bn);
+            if ($nameCmp !== 0) {
+                return $nameCmp;
+            }
+            $av = isset($a['version']) ? trim((string)$a['version']) : '';
+            $bv = isset($b['version']) ? trim((string)$b['version']) : '';
+            if ($av === '' && $bv !== '') {
+                return 1;
+            }
+            if ($bv === '' && $av !== '') {
+                return -1;
+            }
+            $vc = version_compare($av, $bv);
+            return $vc === 0 ? 0 : -$vc;
+        });
+        return array('rows' => $rows, 'count' => count($rows));
+    }
+
+    /** 数字签名状态文案（兼容 Y/N、1/0 与空值） */
+    public function processSignatureText($value)
+    {
+        $v = strtoupper(trim((string)$value));
+        if ($v === 'Y' || $v === '1' || $v === 'YES' || $v === 'TRUE') {
+            return '有数字签名';
+        }
+        if ($v === 'N' || $v === '0' || $v === 'NO' || $v === 'FALSE') {
+            return '无数字签名';
+        }
+        return '未知';
+    }
+
+    /** 进程搜索结果标签：名称 + 版本号（有安全等级时一并显示） */
+    public function processLabel($row, $showEmptyVersion = false)
+    {
+        $name    = isset($row['p_name']) ? trim((string)$row['p_name']) : '';
+        $version = isset($row['version']) ? trim((string)$row['version']) : '';
+        $level   = $this->processLevel(isset($row['safevalue']) ? $row['safevalue'] : -1);
+        $parts   = array();
+        if ($version !== '') {
+            $parts[] = '版本 ' . $version;
+        } elseif ($showEmptyVersion) {
+            $parts[] = '版本 未知';
+        }
+        if ($level !== '未知') {
+            $parts[] = $level;
+        }
+        return $name . (empty($parts) ? '' : '（' . implode('，', $parts) . '）');
     }
 
     /** 后缀名 / 文件头查询 */
@@ -540,13 +603,20 @@ class SearchCenter
             && $this->likeCount('zd_device_library', 'softname', $kw) > 0) {
             $cands[] = 'driverquery';
         }
+        /* 音乐站：歌名 / 歌手 / 专辑命中都算 */
+        if ($this->musicEnabled()) {
+            $hit = $this->musicLookup($kw, 1);
+            if (!empty($hit['count'])) {
+                array_unshift($cands, 'music');
+            }
+        }
 
         if (empty($cands)) {
             return array('process');
         }
 
-        // 排序：进程 → 软件历史 → 后缀 → 驱动
-        $order = array('process' => 1, 'softhistory' => 2, 'hz' => 3, 'driverquery' => 4);
+        // 排序：音乐 → 进程 → 软件历史 → 后缀 → 驱动
+        $order = array('music' => 0, 'process' => 1, 'softhistory' => 2, 'hz' => 3, 'driverquery' => 4);
         usort($cands, function ($a, $b) use ($order) {
             return $order[$a] - $order[$b];
         });
@@ -564,6 +634,7 @@ class SearchCenter
             'softhistory' => '软件历史',
             'hz'          => '文件后缀',
             'driverquery' => '驱动信息',
+            'music'       => '音乐',
         );
         $limit = max(1, (int)$limit);
         $groups = array();
@@ -581,8 +652,7 @@ class SearchCenter
                         break;
                     }
                     $name = isset($row['p_name']) ? (string)$row['p_name'] : '';
-                    $level = $this->processLevel(isset($row['safevalue']) ? $row['safevalue'] : -1);
-                    $label = $name . ($level !== '未知' ? '（' . $level . '）' : '');
+                    $label = $this->processLabel($row, true);
                     $items[] = array('label' => $label, 'value' => $name);
                 }
             } elseif ($type === 'softhistory') {
@@ -611,6 +681,24 @@ class SearchCenter
                     $items[] = array(
                         'label' => $ft . ($title !== '' ? '（' . $title . '）' : ''),
                         'value' => $ft,
+                    );
+                }
+            } elseif ($type === 'music') {
+                $r = $this->musicLookup($keyword, $limit);
+                $count = (int)$r['count'];
+                foreach ($r['items'] as $row) {
+                    if (count($items) >= $limit) {
+                        break;
+                    }
+                    $label = (string)$row['title'];
+                    if ($row['artist'] !== '') {
+                        $label .= ' — ' . $row['artist'];
+                    }
+                    $items[] = array(
+                        'label' => $label,
+                        'value' => (string)$row['title'],
+                        'url'   => (string)$row['url'],
+                        'cover' => (string)$row['cover'],
                     );
                 }
             } elseif ($type === 'driverquery') {
@@ -707,6 +795,160 @@ class SearchCenter
         return empty($row) ? 0 : 1;
     }
 
+    /* ============================================================
+     * 音乐搜索（接入 qqmusic 音乐站）
+     * 只有后台同时装了音乐站（存在 zd_music_track 表）且未关闭时才生效
+     * ============================================================ */
+
+    /** 音乐站是否已安装 */
+    public function musicInstalled()
+    {
+        return $this->db && $this->db->table_exist('zd_music_track')
+            && $this->db->table_exist('zd_music_artist');
+    }
+
+    /** 音乐搜索是否开启（后台开关 searchcenter_music 不等于 0 且已装音乐站） */
+    public function musicEnabled()
+    {
+        if (!$this->musicInstalled()) {
+            return false;
+        }
+        return (string)$this->setting('searchcenter_music', '1') !== '0';
+    }
+
+    /** 音乐站前台根地址：优先取模板域名绑定，其次后台手填地址 */
+    public function musicBaseUrl()
+    {
+        $addr = '';
+        if ($this->db && $this->db->table_exist('zd_bindaddress')) {
+            $row = $this->onePrepare(
+                "SELECT `address` FROM `zd_bindaddress` WHERE `template_path` = ? ORDER BY `id` ASC LIMIT 1",
+                array('qqmusic')
+            );
+            if ($row && !empty($row['address'])) {
+                $addr = trim((string)$row['address']);
+            }
+        }
+        if ($addr === '') {
+            $addr = trim((string)$this->setting('searchcenter_music_url', ''));
+        }
+        if ($addr === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $addr)) {
+            $proto = defined('PROTOCOL') ? PROTOCOL : 'http://';
+            $addr  = $proto . $addr;
+        }
+        return rtrim($addr, '/');
+    }
+
+    /** 单曲地址（音乐站子页面） */
+    public function musicTrackUrl($id)
+    {
+        $baseUrl = $this->musicBaseUrl();
+        if ($baseUrl === '') {
+            return '';
+        }
+        return $baseUrl . '/template/qqmusic/page.php?act=track&id=' . (int)$id;
+    }
+
+    /** 按歌名 / 歌手 / 专辑查歌曲 */
+    public function musicLookup($keyword, $limit = 20)
+    {
+        $out = array('ok' => false, 'count' => 0, 'message' => '', 'items' => array());
+        if (!$this->musicEnabled()) {
+            $out['message'] = '未安装音乐站或音乐搜索已关闭';
+            return $out;
+        }
+        $kw = $this->cleanText($keyword, 60);
+        if ($kw === '') {
+            $out['message'] = '请输入关键词';
+            return $out;
+        }
+        $limit = max(1, min(100, (int)$limit));
+        $like  = '%' . $this->likeEscape($kw) . '%';
+        $hasRel = $this->db->table_exist('zd_music_track_artist');
+        $relSql = $hasRel
+            ? " OR EXISTS (SELECT 1 FROM `zd_music_track_artist` ta2"
+                . " LEFT JOIN `zd_music_artist` ar2 ON ar2.`id` = ta2.`artist_id`"
+                . " WHERE ta2.`track_id` = t.`id` AND ar2.`name` LIKE ?)"
+            : '';
+
+        $where = "(t.`title` LIKE ? OR ar.`name` LIKE ? OR al.`name` LIKE ?" . $relSql . ")";
+        $params = array($like, $like, $like);
+        if ($hasRel) {
+            $params[] = $like;
+        }
+
+        $cnt = $this->onePrepare("SELECT COUNT(*) AS `n` FROM `zd_music_track` t"
+            . " LEFT JOIN `zd_music_artist` ar ON ar.`id` = t.`artist_id`"
+            . " LEFT JOIN `zd_music_album` al ON al.`id` = t.`album_id`"
+            . " WHERE " . $where, $params);
+        $count = $cnt ? (int)$cnt['n'] : 0;
+        if ($count < 1) {
+            $out['ok'] = true;
+            $out['message'] = '查询无果';
+            return $out;
+        }
+
+        $rows = $this->allPrepare("SELECT t.`id`,t.`title`,t.`cover`,t.`duration`,t.`play_count`,"
+            . "t.`artist_id`,t.`album_id`,ar.`name` AS `artist_name`,al.`name` AS `album_name`"
+            . " FROM `zd_music_track` t"
+            . " LEFT JOIN `zd_music_artist` ar ON ar.`id` = t.`artist_id`"
+            . " LEFT JOIN `zd_music_album` al ON al.`id` = t.`album_id`"
+            . " WHERE " . $where
+            . " ORDER BY t.`play_count` DESC, t.`id` DESC LIMIT " . $limit, $params);
+
+        /* 多歌手：补充全部歌手名 */
+        $nameMap = array();
+        if ($hasRel && $rows) {
+            $ids = array();
+            foreach ($rows as $r) {
+                $ids[] = (int)$r['id'];
+            }
+            $rel = $this->allPrepare("SELECT ta.`track_id`,ar.`name` FROM `zd_music_track_artist` ta"
+                . " LEFT JOIN `zd_music_artist` ar ON ar.`id` = ta.`artist_id`"
+                . " WHERE ta.`track_id` IN (" . implode(',', $ids) . ")"
+                . " ORDER BY ta.`sort` ASC, ta.`id` ASC", array());
+            foreach ($rel as $x) {
+                $nm = isset($x['name']) ? trim((string)$x['name']) : '';
+                if ($nm !== '') {
+                    $nameMap[(int)$x['track_id']][] = $nm;
+                }
+            }
+        }
+
+        $baseUrl = $this->musicBaseUrl();
+        $items = array();
+        foreach ($rows as $r) {
+            $tid = (int)$r['id'];
+            $artist = $baseUrl !== '' ? '' : '';
+            $artist = isset($nameMap[$tid]) ? implode(' / ', $nameMap[$tid])
+                : (isset($r['artist_name']) ? (string)$r['artist_name'] : '');
+            $cover = trim((string)$r['cover']);
+            if ($cover !== '' && !preg_match('#^(https?:)?//#i', $cover) && substr($cover, 0, 1) !== '/') {
+                $cover = $baseUrl !== '' ? $baseUrl . '/template/qqmusic/' . $cover : '';
+            }
+            $dur = (int)$r['duration'];
+            $items[] = array(
+                'id'       => $tid,
+                'title'    => (string)$r['title'],
+                'artist'   => $artist,
+                'album'    => isset($r['album_name']) ? (string)$r['album_name'] : '',
+                'duration' => $dur,
+                'durationText' => $dur > 0 ? sprintf('%d:%02d', floor($dur / 60), $dur % 60) : '',
+                'cover'    => $cover,
+                'play_count' => (int)$r['play_count'],
+                'url'      => $this->musicTrackUrl($tid),
+            );
+        }
+
+        $out['ok']    = true;
+        $out['count'] = $count;
+        $out['items'] = $items;
+        return $out;
+    }
+
     /** 可选搜索类型（后台“查询中心设置”里配置的 openSearch 优先） */
     public function searchTypes()
     {
@@ -717,6 +959,10 @@ class SearchCenter
             array('value' => 'process', 'text' => '进程安全'),
             array('value' => 'hz', 'text' => '文件后缀'),
         );
+        /* 装了音乐站且开启音乐搜索时，多给一个“音乐”查询项 */
+        if ($this->musicEnabled()) {
+            $default[] = array('value' => 'music', 'text' => '音乐搜索');
+        }
         $setting = $this->setting('searchcenter_types', '');
         if ($setting === '') {
             $setting = $this->setting('openSearch', '');
@@ -851,10 +1097,13 @@ class SearchCenter
             'process' => array(
                 'table'  => 'zd_process_list',
                 'title'  => '进程信息库',
-                'fields' => array('p_name', 'path', 'compy', 'safevalue', 'other'),
+                'fields' => array('p_name', 'path', 'compy', 'safevalue', 'other', 'DIGITALSIGNATURE', 'DIGITALSIGNATURE_Data', 'version'),
                 'labels' => array('p_name' => '进程名', 'path' => '进程路径', 'compy' => '进程公司',
-                                  'safevalue' => '安全等级（1-5）', 'other' => '描述'),
-                'search' => array('p_name', 'path', 'compy', 'other'),
+                                  'safevalue' => '安全等级（1-5）', 'other' => '描述',
+                                  'DIGITALSIGNATURE' => '是否有数字签名',
+                                  'DIGITALSIGNATURE_Data' => '数字签名主体',
+                                  'version' => '版本号'),
+                'search' => array('p_name', 'path', 'compy', 'other', 'DIGITALSIGNATURE_Data', 'version'),
                 'pk'     => '',
             ),
             'filetype' => array(

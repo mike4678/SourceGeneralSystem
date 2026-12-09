@@ -849,15 +849,18 @@ if (!function_exists('music_audio_exts')) {
         return (int)$dou->insert_id();
     }
 
-    /** 按专辑名 + 歌手取专辑 id，不存在则创建 */
+    /** 按专辑名 + 歌手取专辑 id，不存在则创建（旧签名保留，内部走 music_album_bind 去重） */
     function music_album_id($dou, $name, $artistId, $cover = '')
     {
+        if (function_exists('music_album_bind')) {
+            return music_album_bind($dou, $name, array((int)$artistId), $cover);
+        }
+        /* 极端情况（helper 未加载）下的兜底：仅按专辑名匹配 */
         $name = music_txt($name, 120);
         if ($name === '') {
             return 0;
         }
-        $where = "`name` = " . $dou->quote($name) . " AND `artist_id` = " . (int)$artistId;
-        $row = music_one($dou, "SELECT `id`,`cover` FROM `zd_music_album` WHERE " . $where . " LIMIT 1");
+        $row = music_one($dou, "SELECT `id`,`cover` FROM `zd_music_album` WHERE `name` = " . $dou->quote($name) . " LIMIT 1");
         if ($row) {
             if ($cover !== '' && trim((string)$row['cover']) === '') {
                 $dou->query("UPDATE `zd_music_album` SET `cover`=" . $dou->quote($cover) . " WHERE `id`=" . (int)$row['id']);
@@ -1182,7 +1185,11 @@ if (!function_exists('music_track_save')) {
                 . ", `play_count`=" . (int)$d['play_count']
                 . " WHERE `id`=" . (int)$id;
         }
-        return (bool)$dou->query($sql);
+        if (!$dou->query($sql)) {
+            return 0;
+        }
+        /* 返回歌曲 id：新增取自增 id，修改返回原 id（便于调用方写歌手关联） */
+        return ($act === 'add' || $id <= 0) ? (int)$dou->insert_id() : (int)$id;
     }
 }
 
@@ -1288,6 +1295,174 @@ if (!function_exists('music_ids')) {
     }
 }
 
+/* ============================================================
+ * 多歌手（合作/合唱）支持
+ * 一首歌可以绑定多位歌手：zd_music_track_artist 存关联，
+ * zd_music_track.artist_id 仍保留为「主歌手」，兼容旧页面。
+ * ============================================================ */
+if (!function_exists('music_ensure_track_artist_table')) {
+    /** 关联表不存在时自动创建，并把老数据的 artist_id 回填成一条关联 */
+    function music_ensure_track_artist_table($dou)
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+        $exists = false;
+        $res = @$dou->query("SHOW TABLES LIKE 'zd_music_track_artist'");
+        if ($res) {
+            $exists = (int)$dou->num_rows($res) > 0;
+        }
+        if (!$exists) {
+            @$dou->query("CREATE TABLE IF NOT EXISTS `zd_music_track_artist` (
+                `id` int(11) NOT NULL AUTO_INCREMENT,
+                `track_id` int(11) NOT NULL DEFAULT '0',
+                `artist_id` int(11) NOT NULL DEFAULT '0',
+                `sort` int(11) NOT NULL DEFAULT '100',
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uk_track_artist` (`track_id`,`artist_id`),
+                KEY `idx_artist` (`artist_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        /* 回填：每首歌至少有一条关联（幂等，只会插入缺失的组合） */
+        if (function_exists('music_one')) {
+            $has = music_one($dou, "SELECT `id` FROM `zd_music_track_artist` LIMIT 1");
+            if (!$has) {
+                @$dou->query("INSERT IGNORE INTO `zd_music_track_artist` (`track_id`,`artist_id`,`sort`) "
+                    . "SELECT `id`,`artist_id`,100 FROM `zd_music_track` WHERE `artist_id` > 0");
+            }
+        }
+    }
+}
+
+if (!function_exists('music_split_artists')) {
+    /**
+     * 把「刘德华,周杰伦」「刘德华 / 周杰伦」「A feat. B」拆成歌手名数组。
+     * 英文名里的空格不会被拆开（如 Taylor Swift）。
+     */
+    function music_split_artists($value)
+    {
+        $value = trim((string)$value);
+        if ($value === '') {
+            return array();
+        }
+        $value = preg_replace('/\s+(?:feat\.?|ft\.?|featuring)\s+/i', ',', $value);
+        $value = preg_replace('/\s*&\s*/', ',', $value);
+        $parts = preg_split('/[,，、\/\\\\|;；]+/u', $value);
+        if (!is_array($parts)) {
+            $parts = preg_split('/[,，、\/\\\\|;；]+/', $value);
+        }
+        $out = array();
+        foreach ((array)$parts as $p) {
+            $p = music_txt($p, 80);
+            if ($p !== '' && !in_array($p, $out, true)) {
+                $out[] = $p;
+            }
+            if (count($out) >= 10) {
+                break;
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('music_track_artist_map')) {
+    /**
+     * 批量取歌曲的歌手 id 列表
+     * @return array [track_id => [artist_id, ...]]
+     */
+    function music_track_artist_map($dou, array $trackIds)
+    {
+        $ids = array();
+        foreach ($trackIds as $id) {
+            $id = (int)$id;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if (!$ids) {
+            return array();
+        }
+        music_ensure_track_artist_table($dou);
+        $map  = array();
+        $rows = music_rows($dou, "SELECT `track_id`,`artist_id` FROM `zd_music_track_artist` "
+            . "WHERE `track_id` IN (" . implode(',', $ids) . ") ORDER BY `sort` ASC, `id` ASC");
+        foreach ($rows as $r) {
+            $t = (int)$r['track_id'];
+            $a = (int)$r['artist_id'];
+            if ($t > 0 && $a > 0) {
+                $map[$t][] = $a;
+            }
+        }
+        return $map;
+    }
+}
+
+if (!function_exists('music_track_artist_names')) {
+    /**
+     * 批量取歌曲的歌手名（多个用 " / " 连接）
+     * @return array [track_id => '刘德华 / 周杰伦']
+     */
+    function music_track_artist_names($dou, array $trackIds)
+    {
+        $map = music_track_artist_map($dou, $trackIds);
+        if (!$map) {
+            return array();
+        }
+        $nameMap = array();
+        foreach (music_rows($dou, "SELECT `id`,`name` FROM `zd_music_artist`") as $a) {
+            $nameMap[(int)$a['id']] = (string)$a['name'];
+        }
+        $out = array();
+        foreach ($map as $tid => $aids) {
+            $names = array();
+            foreach ($aids as $aid) {
+                if ($aid > 0 && isset($nameMap[$aid]) && $nameMap[$aid] !== '') {
+                    $names[] = $nameMap[$aid];
+                }
+            }
+            if ($names) {
+                $out[$tid] = implode(' / ', $names);
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('music_set_track_artists')) {
+    /**
+     * 保存一首歌的歌手关联，返回主歌手 id（第一个）。
+     * $names 为空时不动原关联，返回 0。
+     */
+    function music_set_track_artists($dou, $trackId, array $names)
+    {
+        $trackId = (int)$trackId;
+        if ($trackId <= 0) {
+            return 0;
+        }
+        $ids = array();
+        foreach ($names as $n) {
+            $aid = music_artist_id($dou, $n);
+            if ($aid > 0 && !in_array($aid, $ids, true)) {
+                $ids[] = $aid;
+            }
+        }
+        if (!$ids) {
+            return 0;
+        }
+        music_ensure_track_artist_table($dou);
+        $dou->query("DELETE FROM `zd_music_track_artist` WHERE `track_id` = " . $trackId);
+        $sort = 100;
+        foreach ($ids as $aid) {
+            @$dou->query("INSERT IGNORE INTO `zd_music_track_artist` (`track_id`,`artist_id`,`sort`) VALUES ("
+                . $trackId . "," . (int)$aid . "," . (int)$sort . ")");
+            $sort += 10;
+        }
+        return (int)$ids[0];
+    }
+}
+
 /* 老库自动补 proxy / genre 列（新装由 install.sql 建好） */
 if (isset($music) && $music instanceof MusicCenter && isset($dou) && is_object($dou)
     && $music->tableExists('zd_music_track')) {
@@ -1321,10 +1496,12 @@ if (!function_exists('music_ensure_upload_menu')) {
         if (defined('ROOT_PATH')) {
             $map = array(
                 'musictrack'    => 'system/musictrack2.php',
-                'musicartist'   => 'system/musicartist3.php',
-                'musicalbum'    => 'system/musicalbum3.php',
+                'musicartist'   => 'system/musicartist5.php',
+                'musicalbum'    => 'system/musicalbum5.php',
                 'musicplaylist' => 'system/musicplaylist2.php',
                 'musicbanner'   => 'system/musicbanner2.php',
+                'musicinfo'     => 'system/musicinfo7.php',
+                'musiccomment'  => 'system/musiccomment6.php',
             );
             foreach ($map as $mE => $mPage) {
                 if (is_file(rtrim(ROOT_PATH, '/\\') . '/admin/' . $mPage)) {
@@ -1337,6 +1514,231 @@ if (!function_exists('music_ensure_upload_menu')) {
 }
 if (isset($dou) && is_object($dou)) {
     music_ensure_upload_menu($dou);
+}
+
+/* ============================================================
+ * 专辑多歌手（合唱专辑 / 合辑）
+ *   关联表 zd_music_album_artist；老库首次使用时自动建表，无需重装。
+ *   规则：
+ *     1. 一张专辑可绑定多位歌手，第一位作为主歌手（album.artist_id）；
+ *     2. 上传/编辑歌曲时按「专辑名」查重：已存在就复用并补充歌手，
+ *        不再为同一张专辑反复新建记录。
+ * ============================================================ */
+if (!function_exists('music_ensure_album_artist_table')) {
+    function music_ensure_album_artist_table($dou)
+    {
+        static $done = false;
+        if ($done) {
+            return true;
+        }
+        $done = true;
+        @$dou->query("CREATE TABLE IF NOT EXISTS `zd_music_album_artist` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `album_id` int(11) NOT NULL DEFAULT '0',
+  `artist_id` int(11) NOT NULL DEFAULT '0',
+  `sort` int(11) NOT NULL DEFAULT '100',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_album_artist` (`album_id`,`artist_id`),
+  KEY `idx_artist` (`artist_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        /* 老数据回填：把专辑原有主歌手补进关联表，保证前后台显示一致 */
+        @$dou->query("INSERT IGNORE INTO `zd_music_album_artist` (`album_id`,`artist_id`,`sort`)"
+            . " SELECT `id`,`artist_id`,100 FROM `zd_music_album` WHERE `artist_id` > 0");
+        return true;
+    }
+}
+
+if (!function_exists('music_album_artist_map')) {
+    /**
+     * 批量取专辑的歌手 id 列表
+     * @return array [album_id => [artist_id, ...]]
+     */
+    function music_album_artist_map($dou, array $albumIds)
+    {
+        $ids = array();
+        foreach ($albumIds as $id) {
+            $id = (int)$id;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if (!$ids) {
+            return array();
+        }
+        music_ensure_album_artist_table($dou);
+        $map  = array();
+        $rows = music_rows($dou, "SELECT `album_id`,`artist_id` FROM `zd_music_album_artist` "
+            . "WHERE `album_id` IN (" . implode(',', $ids) . ") ORDER BY `sort` ASC, `id` ASC");
+        foreach ($rows as $r) {
+            $al = (int)$r['album_id'];
+            $ar = (int)$r['artist_id'];
+            if ($al > 0 && $ar > 0) {
+                $map[$al][] = $ar;
+            }
+        }
+        return $map;
+    }
+}
+
+if (!function_exists('music_album_artist_names')) {
+    /**
+     * 批量取专辑的歌手名（多个用 " / " 连接）
+     * @return array [album_id => '刘德华 / 周杰伦']
+     */
+    function music_album_artist_names($dou, array $albumIds)
+    {
+        $map = music_album_artist_map($dou, $albumIds);
+        if (!$map) {
+            return array();
+        }
+        $nameMap = array();
+        foreach (music_rows($dou, "SELECT `id`,`name` FROM `zd_music_artist`") as $a) {
+            $nameMap[(int)$a['id']] = (string)$a['name'];
+        }
+        $out = array();
+        foreach ($map as $al => $aids) {
+            $names = array();
+            foreach ($aids as $aid) {
+                if (isset($nameMap[$aid]) && $nameMap[$aid] !== '') {
+                    $names[] = $nameMap[$aid];
+                }
+            }
+            if ($names) {
+                $out[$al] = implode(' / ', $names);
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('music_set_album_artists')) {
+    /**
+     * 保存一张专辑的歌手关联，返回主歌手 id（第一个）。
+     * $names 为空表示清空关联（主歌手置 0）。
+     */
+    function music_set_album_artists($dou, $albumId, array $names)
+    {
+        $albumId = (int)$albumId;
+        if ($albumId <= 0) {
+            return 0;
+        }
+        music_ensure_album_artist_table($dou);
+        $ids = array();
+        foreach ($names as $n) {
+            if (is_int($n) || (is_string($n) && ctype_digit(trim($n)))) {
+                $aid = (int)$n;
+            } else {
+                $aid = music_artist_id($dou, $n);
+            }
+            if ($aid > 0 && !in_array($aid, $ids, true)) {
+                $ids[] = $aid;
+            }
+        }
+        @$dou->query("DELETE FROM `zd_music_album_artist` WHERE `album_id` = " . $albumId);
+        $sort = 100;
+        foreach ($ids as $aid) {
+            @$dou->query("INSERT IGNORE INTO `zd_music_album_artist` (`album_id`,`artist_id`,`sort`) VALUES ("
+                . $albumId . "," . (int)$aid . "," . (int)$sort . ")");
+            $sort += 10;
+        }
+        $primary = $ids ? (int)$ids[0] : 0;
+        @$dou->query("UPDATE `zd_music_album` SET `artist_id`=" . $primary . " WHERE `id`=" . $albumId);
+        return $primary;
+    }
+}
+
+if (!function_exists('music_album_bind')) {
+    /**
+     * 按专辑名绑定专辑（上传 / 歌曲编辑专用）
+     *  · 同名专辑已存在：直接复用，并把本次的歌手补进关联表，不再新建；
+     *  · 不存在：新建一张，写入全部歌手。
+     * @param mixed $artists 歌手 id / 歌手名，可单个也可数组
+     * @return int 专辑 id
+     */
+    function music_album_bind($dou, $name, $artists, $cover = '')
+    {
+        $name = music_txt($name, 120);
+        if ($name === '') {
+            return 0;
+        }
+        if (!is_array($artists)) {
+            $artists = array($artists);
+        }
+        $ids = array();
+        foreach ($artists as $a) {
+            if (is_int($a) || (is_string($a) && ctype_digit(trim($a)))) {
+                $id = (int)$a;
+            } else {
+                $id = music_artist_id($dou, $a);
+            }
+            if ($id > 0 && !in_array($id, $ids, true)) {
+                $ids[] = $id;
+            }
+        }
+        music_ensure_album_artist_table($dou);
+
+        /* 1) 同名专辑：复用 */
+        $rows = music_rows($dou, "SELECT `id`,`cover`,`artist_id` FROM `zd_music_album`"
+            . " WHERE `name` = " . $dou->quote($name) . " ORDER BY `id` ASC");
+        if ($rows) {
+            $cands = array();
+            foreach ($rows as $r) {
+                $cands[(int)$r['id']] = $r;
+            }
+            $relMap = music_album_artist_map($dou, array_keys($cands));
+            $albumId = 0;
+            /* 优先复用已经含本次歌手的同名专辑（历史脏数据里同名多张时更准） */
+            if ($ids) {
+                foreach ($cands as $aid => $r) {
+                    $cur = isset($relMap[$aid]) ? $relMap[$aid] : array();
+                    if ((int)$r['artist_id'] > 0) {
+                        $cur[] = (int)$r['artist_id'];
+                    }
+                    if (array_intersect($ids, array_unique($cur))) {
+                        $albumId = (int)$aid;
+                        break;
+                    }
+                }
+            }
+            if ($albumId === 0) {
+                $keys    = array_keys($cands);
+                $albumId = (int)$keys[0];
+            }
+            if ($ids) {
+                $sort = 100;
+                foreach ($ids as $aid) {
+                    @$dou->query("INSERT IGNORE INTO `zd_music_album_artist` (`album_id`,`artist_id`,`sort`) VALUES ("
+                        . $albumId . "," . (int)$aid . "," . (int)$sort . ")");
+                    $sort += 10;
+                }
+                if ((int)$cands[$albumId]['artist_id'] === 0) {
+                    @$dou->query("UPDATE `zd_music_album` SET `artist_id`=" . (int)$ids[0]
+                        . " WHERE `id`=" . $albumId);
+                }
+            }
+            if ($cover !== '' && trim((string)$cands[$albumId]['cover']) === '') {
+                @$dou->query("UPDATE `zd_music_album` SET `cover`=" . $dou->quote($cover)
+                    . " WHERE `id`=" . $albumId);
+            }
+            return $albumId;
+        }
+
+        /* 2) 不存在：新建 */
+        $primary = $ids ? (int)$ids[0] : 0;
+        $dou->query("INSERT INTO `zd_music_album` (`name`,`artist_id`,`cover`,`release_date`,`intro`) VALUES ("
+            . $dou->quote($name) . "," . $primary . "," . $dou->quote($cover) . ","
+            . $dou->quote(date('Y-m-d')) . ",'')");
+        $albumId = (int)$dou->insert_id();
+        if ($albumId > 0 && $ids) {
+            $sort = 100;
+            foreach ($ids as $aid) {
+                @$dou->query("INSERT IGNORE INTO `zd_music_album_artist` (`album_id`,`artist_id`,`sort`) VALUES ("
+                    . $albumId . "," . (int)$aid . "," . (int)$sort . ")");
+                $sort += 10;
+            }
+        }
+        return $albumId;
+    }
 }
 
 

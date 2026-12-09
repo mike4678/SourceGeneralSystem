@@ -160,122 +160,45 @@ $dou->FormCreate($data);
     <div class="tab-panel fade in active" id="tab-music-playlist">
 
         <div class="page-header" style="margin-bottom:10px">
-            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-add-playlist-modal">＋ 新增歌单</button>
+            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-playlist-modal">＋ 新增歌单</button>
             <h4 style="margin:0 0 8px">歌单
                 <small style="color:#888">共 <?php echo count($rows); ?> 个</small>
             </h4>
         </div>
 
-        <?php if ($editId > 0): ?>
-        <form method="post" action="index.php?/music/musicplaylist" enctype="multipart/form-data"
-              style="margin-bottom:16px;padding:12px;background:#fafbfd;border:1px solid #eef1f6;border-radius:6px">
-            <?php echo sm_csrf_field(); ?>
-            <input type="hidden" name="act" value="<?php echo $editId > 0 ? 'save' : 'add'; ?>">
-            <?php if ($editId > 0): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
-            <div class="form-inline">
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">歌单标题 *</label>
-                    <input type="text" class="form-control input-sm" name="title" style="width:240px" maxlength="120"
-                           value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">标签</label>
-                    <input type="text" class="form-control input-sm" name="tag" style="width:110px" maxlength="30"
-                           placeholder="流行 / 轻音乐" value="<?php echo h($editRow ? $editRow['tag'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">封面图</label>
-                    <input type="file" name="cover_file" accept="image/*" class="form-control input-sm" style="width:180px">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">封面地址</label>
-                    <input type="text" class="form-control input-sm" name="cover" style="width:220px"
-                           placeholder="https://… 或 static/media/cover/x.png"
-                           value="<?php echo h($editRow ? $editRow['cover'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">推荐</label>
-                    <select class="form-control input-sm" name="featured" style="width:90px">
-                        <option value="0"<?php echo (!$editRow || (int)$editRow['featured'] === 0) ? ' selected' : ''; ?>>普通</option>
-                        <option value="1"<?php echo ($editRow && (int)$editRow['featured'] === 1) ? ' selected' : ''; ?>>首页推荐</option>
-                    </select>
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">排序</label>
-                    <input type="text" class="form-control input-sm" name="sort" style="width:70px"
-                           value="<?php echo (int)($editRow ? $editRow['sort'] : 100); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">播放次数</label>
-                    <input type="text" class="form-control input-sm" name="play_count" style="width:80px"
-                           value="<?php echo (int)($editRow ? $editRow['play_count'] : 0); ?>">
-                </div>
-            </div>
-            <div class="form-group" style="margin:6px 0 8px">
-                <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">简介</label>
-                <textarea class="form-control" name="intro" rows="2" style="max-width:820px"><?php echo h($editRow ? $editRow['intro'] : ''); ?></textarea>
-            </div>
-
-            <div class="form-group" style="margin:6px 0 10px">
-                <label style="display:block;font-size:12px;color:#888;margin-bottom:6px">
-                    选择歌曲（勾选后按歌曲编号顺序加入歌单，最多显示 500 首）
-                </label>
-                <div style="max-height:260px;overflow:auto;border:1px solid #e6ebf2;border-radius:6px;background:#fff;padding:8px 12px">
-                    <?php if (empty($allTracks)): ?>
-                        <p style="color:#999;margin:6px 0">还没有歌曲，请先到「歌曲管理」添加。</p>
-                    <?php else: ?>
-                        <?php foreach ($allTracks as $t): ?>
-                        <label style="display:block;font-size:13px;padding:3px 0;font-weight:400">
-                            <input type="checkbox" name="tracks[]" value="<?php echo (int)$t['id']; ?>"
-                                <?php echo in_array((int)$t['id'], $selected, true) ? ' checked' : ''; ?>>
-                            <span style="color:#999;display:inline-block;width:56px">#<?php echo (int)$t['id']; ?></span>
-                            <?php echo h($t['title']); ?>
-                            <span style="color:#999"> — <?php echo h($t['artist']); ?></span>
-                        </label>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <button type="submit" class="btn btn-<?php echo $editId > 0 ? 'primary' : 'success'; ?> btn-sm">
-                <?php echo $editId > 0 ? '保存修改' : '新增歌单'; ?>
-            </button>
-            <?php if ($editId > 0): ?>
-            <a class="btn btn-default btn-sm" href="index.php?/music/musicplaylist">取消编辑</a>
-            <?php endif; ?>
-        </form>
-        <?php endif; ?>
-
-        <div class="modal fade" id="qm-add-playlist-modal" tabindex="-1" role="dialog" aria-labelledby="qm-add-playlist-title">
-            <div class="modal-dialog" role="document" style="width:760px;max-width:96%">
+<div class="modal fade" id="qm-playlist-modal" tabindex="-1" role="dialog" aria-labelledby="qm-playlist-modal-title">
+            <div class="modal-dialog" role="document" style="width:780px;max-width:96%">
                 <div class="modal-content">
                     <form method="post" action="index.php?/music/musicplaylist" enctype="multipart/form-data">
                         <?php echo sm_csrf_field(); ?>
-                        <input type="hidden" name="act" value="add">
+                        <input type="hidden" name="act" value="<?php echo $editRow ? 'save' : 'add'; ?>">
+                        <?php if ($editRow): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
                         <div class="modal-header">
                             <button type="button" class="close" data-dismiss="modal" aria-label="关闭"><span aria-hidden="true">&times;</span></button>
-                            <h4 class="modal-title" id="qm-add-playlist-title">新增歌单</h4>
+                            <h4 class="modal-title" id="qm-playlist-modal-title"><?php echo $editRow ? '编辑歌单' : '新增歌单'; ?></h4>
                         </div>
                         <div class="modal-body">
                             <div class="row">
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>歌单标题 *</label>
-                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="如 深夜循环">
+                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="如 深夜循环"
+                                               value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>标签</label>
-                                        <input type="text" class="form-control" name="tag" maxlength="30" placeholder="流行 / 轻音乐">
+                                        <input type="text" class="form-control" name="tag" maxlength="30" placeholder="流行 / 轻音乐"
+                                               value="<?php echo h($editRow ? $editRow['tag'] : ''); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>推荐</label>
                                         <select class="form-control" name="featured">
-                                            <option value="0">普通</option>
-                                            <option value="1">首页推荐</option>
+                                            <option value="0"<?php echo (!$editRow || (int)$editRow['featured'] === 0) ? ' selected' : ''; ?>>普通</option>
+                                            <option value="1"<?php echo ($editRow && (int)$editRow['featured'] === 1) ? ' selected' : ''; ?>>首页推荐</option>
                                         </select>
                                     </div>
                                 </div>
@@ -290,7 +213,8 @@ $dou->FormCreate($data);
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>或封面地址</label>
-                                        <input type="text" class="form-control" name="cover" placeholder="https://… 或 static/media/cover/x.png">
+                                        <input type="text" class="form-control" name="cover" placeholder="https://… 或 static/media/cover/x.png"
+                                               value="<?php echo h($editRow ? $editRow['cover'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
@@ -298,31 +222,33 @@ $dou->FormCreate($data);
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>排序</label>
-                                        <input type="text" class="form-control" name="sort" value="100">
+                                        <input type="text" class="form-control" name="sort" value="<?php echo (int)($editRow ? $editRow['sort'] : 100); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>播放次数</label>
-                                        <input type="text" class="form-control" name="play_count" value="0">
+                                        <input type="text" class="form-control" name="play_count" value="<?php echo (int)($editRow ? $editRow['play_count'] : 0); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>简介</label>
-                                        <input type="text" class="form-control" name="intro">
+                                        <input type="text" class="form-control" name="intro" value="<?php echo h($editRow ? $editRow['intro'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
                             <div class="form-group" style="margin-bottom:0">
                                 <label>选择歌曲 <span style="color:#aaa;font-weight:normal">（可多选，最多显示 500 首）</span></label>
-                                <div style="max-height:260px;overflow:auto;border:1px solid #e6ebf2;border-radius:6px;background:#fff;padding:8px 12px">
+                                <input type="text" class="form-control input-sm" id="qm-playlist-track-filter" placeholder="输入歌名或歌手快速过滤" style="max-width:280px;margin-bottom:6px">
+                                <div id="qm-playlist-track-box" style="max-height:240px;overflow:auto;border:1px solid #e6ebf2;border-radius:6px;background:#fff;padding:8px 12px">
                                     <?php if (empty($allTracks)): ?>
                                         <p style="color:#999;margin:6px 0">还没有歌曲，请先到「歌曲管理」添加。</p>
                                     <?php else: ?>
                                         <?php foreach ($allTracks as $t): ?>
-                                        <label style="display:block;font-size:13px;padding:3px 0;font-weight:400">
-                                            <input type="checkbox" name="tracks[]" value="<?php echo (int)$t['id']; ?>">
+                                        <label class="qm-pl-track" data-kw="<?php echo h($t['title'] . ' ' . $t['artist']); ?>" style="display:block;font-size:13px;padding:3px 0;font-weight:400">
+                                            <input type="checkbox" name="tracks[]" value="<?php echo (int)$t['id']; ?>"
+                                                <?php echo in_array((int)$t['id'], $selected, true) ? ' checked' : ''; ?>>
                                             <span style="color:#999;display:inline-block;width:56px">#<?php echo (int)$t['id']; ?></span>
                                             <?php echo h($t['title']); ?>
                                             <span style="color:#999"> — <?php echo h($t['artist']); ?></span>
@@ -334,7 +260,7 @@ $dou->FormCreate($data);
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
-                            <button type="submit" class="btn btn-success">新增歌单</button>
+                            <button type="submit" class="btn btn-<?php echo $editRow ? 'primary' : 'success'; ?>"><?php echo $editRow ? '保存修改' : '新增歌单'; ?></button>
                         </div>
                     </form>
                 </div>
@@ -410,9 +336,41 @@ function qmPlaylistBatchConfirm() {
     });
 })();
 (function () {
-    var modal = document.getElementById('qm-add-playlist-modal');
+    var modal = document.getElementById('qm-playlist-modal');
     if (modal && modal.parentNode !== document.body) {
         document.body.appendChild(modal);
     }
+    <?php if ($editRow): ?>
+    /* 自动弹出：后台脚本在页面底部才加载 jQuery，这里等它就绪再 show */
+    (function () {
+        var tries = 0;
+        function qmShowModal() {
+            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.modal) {
+                window.jQuery('#qm-playlist-modal').modal('show');
+                return;
+            }
+            if (++tries > 200) { return; }
+            setTimeout(qmShowModal, 30);
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', qmShowModal);
+        } else {
+            qmShowModal();
+        }
+    })();
+    <?php endif; ?>
+})();
+/* 歌单弹窗内快速过滤歌曲 */
+(function () {
+    var input = document.getElementById('qm-playlist-track-filter');
+    if (!input) { return; }
+    input.addEventListener('input', function () {
+        var kw = input.value.trim().toLowerCase();
+        var list = document.querySelectorAll('#qm-playlist-track-box .qm-pl-track');
+        for (var i = 0; i < list.length; i++) {
+            var k = (list[i].getAttribute('data-kw') || '').toLowerCase();
+            list[i].style.display = (!kw || k.indexOf(kw) >= 0) ? '' : 'none';
+        }
+    });
 })();
 </script>

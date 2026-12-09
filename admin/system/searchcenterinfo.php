@@ -41,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['Tab'])) {
         $types    = isset($_POST['sc_types']) ? trim((string)$_POST['sc_types']) : '';
         $contact  = isset($_POST['sc_contact']) ? trim((string)$_POST['sc_contact']) : '';
         $update   = isset($_POST['sc_update']) ? trim((string)$_POST['sc_update']) : '';
+        $musicSw  = isset($_POST['sc_music']) ? (string)$_POST['sc_music'] : '1';
+        $musicUrl = isset($_POST['sc_music_url']) ? trim((string)$_POST['sc_music_url']) : '';
 
         if (function_exists('mb_substr')) {
             $title    = mb_substr($title, 0, 120, 'UTF-8');
@@ -50,7 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['Tab'])) {
             $types    = mb_substr($types, 0, 500, 'UTF-8');
             $contact  = mb_substr($contact, 0, 120, 'UTF-8');
             $update   = mb_substr($update, 0, 60, 'UTF-8');
+            $musicUrl = mb_substr($musicUrl, 0, 200, 'UTF-8');
         }
+        $musicSw = ($musicSw === '0') ? '0' : '1';
 
         // 搜索类型格式校验：value|显示名;value|显示名
         $typesOk = true;
@@ -76,6 +80,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['Tab'])) {
         $ok = sc_set_setting($dou, 'searchcenter_bottom', $bottom) && $ok;
         $ok = sc_set_setting($dou, 'searchcenter_contact', $contact) && $ok;
         $ok = sc_set_setting($dou, 'searchcenter_data_update', $update) && $ok;
+        $ok = sc_set_setting($dou, 'searchcenter_music', $musicSw) && $ok;
+        $ok = sc_set_setting($dou, 'searchcenter_music_url', $musicUrl) && $ok;
         if ($typesOk) {
             $ok = sc_set_setting($dou, 'searchcenter_types', $types) && $ok;
         }
@@ -97,6 +103,25 @@ $curBottom   = (string)$dou->Info('searchcenter_bottom');
 $curTypes    = (string)$dou->Info('searchcenter_types');
 $curContact  = (string)$dou->Info('searchcenter_contact');
 $curUpdate   = (string)$dou->Info('searchcenter_data_update');
+$curMusic    = (string)$dou->Info('searchcenter_music');
+if ($curMusic === '') { $curMusic = '1'; }
+$curMusicUrl = (string)$dou->Info('searchcenter_music_url');
+
+/* ---------- 音乐站接入状态 ---------- */
+$musicTableOk = false;
+$resM = $dou->query("SHOW TABLES LIKE 'zd_music_track'");
+if ($resM && (int)$dou->num_rows($resM) > 0) { $musicTableOk = true; }
+$musicCount = 0;
+$musicBind  = '';
+if ($musicTableOk) {
+    $c = $dou->query("SELECT COUNT(*) AS n FROM `zd_music_track`");
+    $r = $c ? $dou->fetch_array($c) : null;
+    $musicCount = $r ? (int)$r['n'] : 0;
+    $b = $dou->query("SELECT `address` FROM `zd_bindaddress` WHERE `template_path` = 'qqmusic' ORDER BY `id` ASC LIMIT 1");
+    $br = $b ? $dou->fetch_array($b) : null;
+    $musicBind = $br ? (string)$br['address'] : '';
+}
+$musicOn = $musicTableOk && $curMusic !== '0';
 
 /* ---------- 数据表状态提示 ---------- */
 $tables = array('zd_mac_addr', 'zd_process_list', 'zd_filetypetable', 'zd_softwarelibrary', 'zd_report');
@@ -166,6 +191,29 @@ $dou->FormCreate($data);
                 <label for="sc_update">数据更新时间</label>
                 <input type="text" class="form-control" id="sc_update" name="sc_update"
                        placeholder="例如 2026-11-15" value="<?php echo h($curUpdate); ?>">
+            </div>
+            <div class="form-group">
+                <label>音乐搜索</label>
+                <?php if ($musicTableOk): ?>
+                <div class="alert alert-success" style="margin-bottom:8px">
+                    已检测到音乐站：<b><?php echo $musicCount; ?></b> 首歌曲<?php echo $musicBind !== '' ? '，音乐站地址 <code>' . h($musicBind) . '</code>' : ''; ?>。
+                    查询中心会自动识别歌名 / 歌手，并在首页提示“已支持音乐搜索”。
+                </div>
+                <?php else: ?>
+                <div class="alert alert-warning" style="margin-bottom:8px">
+                    未检测到音乐站（缺少 <code>zd_music_track</code> 表）。安装 qqmusic 音乐模板后，这里会自动出现音乐搜索。
+                </div>
+                <?php endif; ?>
+                <select class="form-control" name="sc_music" id="sc_music" style="max-width:240px">
+                    <option value="1"<?php echo $curMusic !== '0' ? ' selected' : ''; ?>>开启音乐搜索</option>
+                    <option value="0"<?php echo $curMusic === '0' ? ' selected' : ''; ?>>关闭音乐搜索</option>
+                </select>
+                <input type="text" class="form-control" id="sc_music_url" name="sc_music_url" style="margin-top:8px;max-width:420px"
+                       placeholder="音乐站地址（留空自动读取模板域名绑定）" value="<?php echo h($curMusicUrl); ?>">
+                <p class="help-block" style="color:#888;margin:4px 0 0">
+                    一般留空即可，系统会在「系统 → 模板管理 → 域名绑定」里读取 qqmusic 的域名；
+                    如果音乐站和查询中心不在同一台服务器，可在此填写完整地址，例如 <code>http://music.example.com:81</code>。
+                </p>
             </div>
             <div><button class="btn btn-primary btn-sm waves-effect waves-light" type="submit" style="margin-top:30px;">提交</button></div>
         </form>

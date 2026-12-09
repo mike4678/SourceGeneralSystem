@@ -215,8 +215,15 @@ if (isset($_GET['ajax']) && $_GET['ajax'] !== '') {
             $artist = '未知歌手';
         }
         $album = music_txt($imp['album'], 120);
-        $arId = music_artist_id($dou, $artist);
-        $alId = ($album !== '' && $arId > 0) ? music_album_id($dou, $album, $arId, $imp['cover']) : 0;
+        /* 多歌手：标签里可能是「A/B」「A、B」等，拆开后逐个绑定 */
+        $arNames = music_split_artists($artist);
+        if (!$arNames) {
+            $arNames = array('未知歌手');
+            $artist  = '未知歌手';
+        }
+        $arId = music_artist_id($dou, $arNames[0]);
+        /* 专辑按名称查重：已存在就复用并合并歌手，不重复建专辑 */
+        $alId = $album !== '' ? music_album_bind($dou, $album, $arNames, $imp['cover']) : 0;
         $cover = $imp['cover'];
         if ($cover === '' && $alId > 0) {
             $al = music_one($dou, "SELECT `cover` FROM `zd_music_album` WHERE `id` = " . (int)$alId . " LIMIT 1");
@@ -245,6 +252,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] !== '') {
             music_upload_json(array('ok' => false, 'error' => '写入歌曲表失败，请检查数据库权限。'), 500);
         }
         $trackId = (int)$dou->insert_id();
+        if ($trackId > 0 && count($arNames) > 0) {
+            $arId = music_set_track_artists($dou, $trackId, $arNames);
+            if ($arId > 0) { @$dou->query("UPDATE `zd_music_track` SET `artist_id`=" . (int)$arId . " WHERE `id`=" . (int)$trackId); }
+        }
+        if ($arNames) { $artist = implode(' / ', $arNames); }
         $dou->OpLog('上传音乐歌曲', $title, '成功');
         music_upload_rmdir($dir);
         music_upload_json(array(

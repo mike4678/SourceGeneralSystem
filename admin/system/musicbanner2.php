@@ -119,105 +119,52 @@ $dou->FormCreate($data);
     <div class="tab-panel fade in active" id="tab-music-banner">
 
         <div class="page-header" style="margin-bottom:10px">
-            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-add-banner-modal">＋ 新增轮播</button>
+            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-banner-modal">＋ 新增轮播</button>
             <h4 style="margin:0 0 8px">首页轮播
                 <small style="color:#888">共 <?php echo count($rows); ?> 张，建议尺寸 1680×680</small>
             </h4>
         </div>
 
-        <?php if ($editId > 0): ?>
-        <form method="post" action="index.php?/music/musicbanner" enctype="multipart/form-data"
-              style="margin-bottom:14px;padding:12px;background:#fafbfd;border:1px solid #eef1f6;border-radius:6px">
-            <?php echo sm_csrf_field(); ?>
-            <input type="hidden" name="act" value="<?php echo $editId > 0 ? 'save' : 'add'; ?>">
-            <?php if ($editId > 0): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
-            <div class="form-inline">
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">标题 *</label>
-                    <input type="text" class="form-control input-sm" name="title" style="width:220px" maxlength="120"
-                           value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">副标题</label>
-                    <input type="text" class="form-control input-sm" name="subtitle" style="width:240px" maxlength="160"
-                           value="<?php echo h($editRow ? $editRow['subtitle'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">跳转链接</label>
-                    <input type="text" class="form-control input-sm" name="link" style="width:220px"
-                           placeholder="可留空；支持 https://… 或 / 开头路径"
-                           value="<?php echo h($editRow ? $editRow['link'] : ''); ?>">
-                </div>
-            </div>
-            <div class="form-inline">
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">图片上传 *</label>
-                    <input type="file" name="image_file" accept="image/*" class="form-control input-sm" style="width:220px">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">或图片地址</label>
-                    <input type="text" class="form-control input-sm" name="image" style="width:280px"
-                           placeholder="https://… 或 static/media/cover/banner.jpg"
-                           value="<?php echo h($editRow ? $editRow['image'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">排序</label>
-                    <input type="text" class="form-control input-sm" name="sort" style="width:70px"
-                           value="<?php echo (int)($editRow ? $editRow['sort'] : 100); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">状态</label>
-                    <select class="form-control input-sm" name="enabled" style="width:90px">
-                        <option value="1"<?php echo (!$editRow || (int)$editRow['enabled'] === 1) ? ' selected' : ''; ?>>启用</option>
-                        <option value="0"<?php echo ($editRow && (int)$editRow['enabled'] === 0) ? ' selected' : ''; ?>>停用</option>
-                    </select>
-                </div>
-            </div>
-            <button type="submit" class="btn btn-<?php echo $editId > 0 ? 'primary' : 'success'; ?> btn-sm">
-                <?php echo $editId > 0 ? '保存修改' : '新增轮播'; ?>
-            </button>
-            <?php if ($editId > 0): ?>
-            <a class="btn btn-default btn-sm" href="index.php?/music/musicbanner">取消编辑</a>
-            <?php endif; ?>
-        </form>
-        <?php endif; ?>
-
-        <div class="modal fade" id="qm-add-banner-modal" tabindex="-1" role="dialog" aria-labelledby="qm-add-banner-title">
+<div class="modal fade" id="qm-banner-modal" tabindex="-1" role="dialog" aria-labelledby="qm-banner-modal-title">
             <div class="modal-dialog" role="document" style="width:720px;max-width:96%">
                 <div class="modal-content">
                     <form method="post" action="index.php?/music/musicbanner" enctype="multipart/form-data">
                         <?php echo sm_csrf_field(); ?>
-                        <input type="hidden" name="act" value="add">
+                        <input type="hidden" name="act" value="<?php echo $editRow ? 'save' : 'add'; ?>">
+                        <?php if ($editRow): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
                         <div class="modal-header">
                             <button type="button" class="close" data-dismiss="modal" aria-label="关闭"><span aria-hidden="true">&times;</span></button>
-                            <h4 class="modal-title" id="qm-add-banner-title">新增轮播</h4>
+                            <h4 class="modal-title" id="qm-banner-modal-title"><?php echo $editRow ? '编辑轮播' : '新增轮播'; ?></h4>
                         </div>
                         <div class="modal-body">
                             <div class="row">
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>标题 *</label>
-                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="如 夏日信号">
+                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="如 夏日信号"
+                                               value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>副标题</label>
-                                        <input type="text" class="form-control" name="subtitle" maxlength="160">
+                                        <input type="text" class="form-control" name="subtitle" maxlength="160"
+                                               value="<?php echo h($editRow ? $editRow['subtitle'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
                             <div class="row">
                                 <div class="col-sm-6">
                                     <div class="form-group">
-                                        <label>图片上传 *</label>
+                                        <label>图片上传</label>
                                         <input type="file" name="image_file" accept="image/*" class="form-control">
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>或图片地址</label>
-                                        <input type="text" class="form-control" name="image" placeholder="https://… 或 static/media/cover/banner.jpg">
+                                        <input type="text" class="form-control" name="image" placeholder="https://… 或 static/media/cover/banner.jpg"
+                                               value="<?php echo h($editRow ? $editRow['image'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
@@ -225,32 +172,33 @@ $dou->FormCreate($data);
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>跳转链接</label>
-                                        <input type="text" class="form-control" name="link" placeholder="可留空；支持 https://… 或 / 开头路径">
+                                        <input type="text" class="form-control" name="link" placeholder="可留空；支持 https://… 或 / 开头路径"
+                                               value="<?php echo h($editRow ? $editRow['link'] : ''); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>排序</label>
-                                        <input type="text" class="form-control" name="sort" value="100">
+                                        <input type="text" class="form-control" name="sort" value="<?php echo (int)($editRow ? $editRow['sort'] : 100); ?>">
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
                                         <label>状态</label>
                                         <select class="form-control" name="enabled">
-                                            <option value="1">启用</option>
-                                            <option value="0">停用</option>
+                                            <option value="1"<?php echo (!$editRow || (int)$editRow['enabled'] === 1) ? ' selected' : ''; ?>>启用</option>
+                                            <option value="0"<?php echo ($editRow && (int)$editRow['enabled'] === 0) ? ' selected' : ''; ?>>停用</option>
                                         </select>
                                     </div>
                                 </div>
                             </div>
                             <div class="alert alert-info" style="margin-bottom:0;font-size:12px">
-                                建议尺寸 1680×680；图片和标题必填，保存后可点列表里的「编辑」继续修改。
+                                建议尺寸 1680×680；编辑时图片可留空表示不更换。
                             </div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
-                            <button type="submit" class="btn btn-success">新增轮播</button>
+                            <button type="submit" class="btn btn-<?php echo $editRow ? 'primary' : 'success'; ?>"><?php echo $editRow ? '保存修改' : '新增轮播'; ?></button>
                         </div>
                     </form>
                 </div>
@@ -324,9 +272,28 @@ function qmBannerBatchConfirm() {
     });
 })();
 (function () {
-    var modal = document.getElementById('qm-add-banner-modal');
+    var modal = document.getElementById('qm-banner-modal');
     if (modal && modal.parentNode !== document.body) {
         document.body.appendChild(modal);
     }
+    <?php if ($editRow): ?>
+    /* 自动弹出：后台脚本在页面底部才加载 jQuery，这里等它就绪再 show */
+    (function () {
+        var tries = 0;
+        function qmShowModal() {
+            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.modal) {
+                window.jQuery('#qm-banner-modal').modal('show');
+                return;
+            }
+            if (++tries > 200) { return; }
+            setTimeout(qmShowModal, 30);
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', qmShowModal);
+        } else {
+            qmShowModal();
+        }
+    })();
+    <?php endif; ?>
 })();
 </script>

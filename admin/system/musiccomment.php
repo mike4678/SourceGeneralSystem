@@ -19,17 +19,7 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
     } else {
         $act = (string)$_POST['act'];
 
-        if ($act === 'save_setting') {
-            $banned = isset($_POST['banned']) ? (string)$_POST['banned'] : '';
-            $banned = str_replace(array("\r\n", "\r"), "\n", $banned);
-            $banned = trim($banned);
-            $audit  = !empty($_POST['audit']) ? '1' : '0';
-            $ok1 = music_set_setting($dou, 'music_comment_banned', $banned);
-            $ok2 = music_set_setting($dou, 'music_comment_audit', $audit);
-            $notice = ($ok1 && $ok2) ? '评论设置已保存。' : '保存失败，请检查数据库权限。';
-            $noticeType = ($ok1 && $ok2) ? 'success' : 'danger';
-            $dou->OpLog('保存音乐评论设置', '违禁词 ' . count($music->commentBannedWords()) . ' 个，审核=' . $audit, $noticeType === 'success' ? '成功' : '失败');
-        } elseif ($act === 'del') {
+        if ($act === 'del') {
             $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
             $row = $id > 0 ? music_one($dou, "SELECT * FROM `$table` WHERE `id` = " . $id . " LIMIT 1") : null;
             if ($row && $dou->query("DELETE FROM `$table` WHERE `id` = " . $id)) {
@@ -128,20 +118,10 @@ $dou->FormCreate($data);
             </h4>
         </div>
 
-        <form method="post" action="index.php?/music/musiccomment" style="margin-bottom:14px;padding:12px;background:#fafbfd;border:1px solid #eef1f6;border-radius:6px">
-            <?php echo sm_csrf_field(); ?>
-            <input type="hidden" name="act" value="save_setting">
-            <div class="form-group" style="margin-bottom:8px">
-                <label style="display:block;font-size:13px;color:#555;margin-bottom:4px">违禁词（每行一个，也可用逗号分隔；命中后评论会被拒绝，不区分大小写）</label>
-                <textarea class="form-control" name="banned" rows="4" style="max-width:760px;font-family:Consolas,monospace"
-                          placeholder="例如：&#10;广告词&#10;联系方式"><?php echo h($bannedRaw); ?></textarea>
-                <p class="help-block" style="color:#888;margin:4px 0 0">当前生效 <?php echo (int)count($bannedList); ?> 个词。前台提交时昵称和评论内容都会检查。</p>
-            </div>
-            <label style="font-weight:normal;margin-right:16px">
-                <input type="checkbox" name="audit" value="1"<?php echo $auditOn ? ' checked' : ''; ?>> 新评论需要审核后显示
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm" style="margin-left:8px">保存设置</button>
-        </form>
+        <div class="alert alert-info" style="margin-bottom:12px">
+            违禁词和「新评论需要审核」已移到
+            <a href="index.php?/music/musicinfo&amp;tab=tab-music-comment">音乐站 → 站点设置 → 评论设置</a>。
+        </div>
 
         <form method="get" action="index.php" class="form-inline" style="margin-bottom:12px">
             <input type="hidden" name="/music/musiccomment" value="">

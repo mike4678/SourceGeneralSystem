@@ -86,19 +86,30 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
                     }
                 } else {
                     if ($fileIn !== '') { $file = $fileIn; } else { $file = (string)$old['file']; }
-                    if ($arName !== '') { $arId = music_artist_id($dou, $arName); } else { $arId = $old ? (int)$old['artist_id'] : 0; }
-                    if ($alName !== '' && $arId > 0) { $alId = music_album_id($dou, $alName, $arId, $cover); } else { $alId = $old ? (int)$old['album_id'] : 0; }
+                    /* 多歌手：用 , 、 / & 分隔；第一个作为主歌手 */
+                    $arNames = music_split_artists($arName);
+                    $arId    = $old ? (int)$old['artist_id'] : 0;
+                    if ($arNames) {
+                        $firstAr = music_artist_id($dou, $arNames[0]);
+                        if ($firstAr > 0) { $arId = $firstAr; }
+                    }
+                    if ($alName !== '') { $alId = music_album_bind($dou, $alName, $arNames, $cover); } else { $alId = $old ? (int)$old['album_id'] : 0; }
                     if ($titleIn === '') { $titleIn = $old ? (string)$old['title'] : ''; }
                     if ($titleIn === '') {
                         $notice = '歌曲名不能为空。';
                         $noticeType = 'danger';
                     } else {
-                        $ok = music_track_save($dou, $act, $id, array(
+                        $tid = music_track_save($dou, $act, $id, array(
                             'title' => $titleIn, 'artist_id' => $arId, 'album_id' => $alId,
                             'cover' => $cover, 'file' => $file, 'proxy' => $proxy, 'genre' => $genre,
                             'mv' => $mv, 'duration' => $durIn > 0 ? $durIn : ($old ? (int)$old['duration'] : 0),
                             'lyrics' => $lyrics, 'play_count' => $plays,
                         ));
+                        if ($tid > 0 && $arNames) {
+                            $arId = music_set_track_artists($dou, $tid, $arNames);
+                            if ($arId > 0) { @$dou->query("UPDATE `zd_music_track` SET `artist_id`=" . (int)$arId . " WHERE `id`=" . (int)$tid); }
+                        }
+                        $ok = $tid > 0;
                         $dou->OpLog($act === 'add' ? '新增音乐歌曲' : '修改音乐歌曲', $titleIn, $ok ? '成功' : '失败');
                         $notice = $ok ? '歌曲已保存。' : '保存失败，请检查数据库权限。';
                         $noticeType = $ok ? 'success' : 'danger';
@@ -119,18 +130,27 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
                     /* 编辑模式：替换当前歌曲的音频，不新增记录 */
                     if ($act === 'save' && $id > 0 && $old) {
                         $oneTitle = $titleIn !== '' ? $titleIn : ($imp['title'] !== '' ? $imp['title'] : (string)$old['title']);
-                        $oneArName = $arName !== '' ? $arName : $imp['artist'];
+                        $oneNames = music_split_artists($arName !== '' ? $arName : $imp['artist']);
+                        $oneArId  = $old ? (int)$old['artist_id'] : 0;
+                        if ($oneNames) {
+                            $fid = music_artist_id($dou, $oneNames[0]);
+                            if ($fid > 0) { $oneArId = $fid; }
+                        }
                         $oneAlName = $alName !== '' ? $alName : $imp['album'];
-                        $oneArId = $oneArName !== '' ? music_artist_id($dou, $oneArName) : (int)$old['artist_id'];
-                        $oneAlId = ($oneAlName !== '' && $oneArId > 0) ? music_album_id($dou, $oneAlName, $oneArId, $imp['cover']) : (int)$old['album_id'];
+                        $oneAlId = $oneAlName !== '' ? music_album_bind($dou, $oneAlName, $oneNames, $imp['cover']) : (int)$old['album_id'];
                         $oneCover = $cover !== '' ? $cover : ($imp['cover'] !== '' ? $imp['cover'] : (string)$old['cover']);
-                        $ok = music_track_save($dou, 'save', $id, array(
+                        $tid = music_track_save($dou, 'save', $id, array(
                             'title' => $oneTitle, 'artist_id' => $oneArId, 'album_id' => $oneAlId,
                             'cover' => $oneCover, 'file' => $imp['file'], 'proxy' => $imp['proxy'],
                             'genre' => $imp['genre'] !== '' ? $imp['genre'] : $genre,
                             'mv' => $mv, 'duration' => $durIn > 0 ? $durIn : (int)$imp['duration'],
                             'lyrics' => $lyrics !== '' ? $lyrics : (string)$old['lyrics'], 'play_count' => $plays,
                         ));
+                        if ($tid > 0 && $oneNames) {
+                            $oneArId = music_set_track_artists($dou, $tid, $oneNames);
+                            if ($oneArId > 0) { @$dou->query("UPDATE `zd_music_track` SET `artist_id`=" . (int)$oneArId . " WHERE `id`=" . (int)$tid); }
+                        }
+                        $ok = $tid > 0;
                         if ($ok) {
                             music_del_file((string)$old['file']);
                             if (!empty($old['proxy']) && $old['proxy'] !== $imp['proxy']) { music_del_file((string)$old['proxy']); }
@@ -146,9 +166,14 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
                         $oneTitle = $imp['title'] !== '' ? $imp['title'] : music_tag_fix(pathinfo($imp['file'], PATHINFO_FILENAME));
                     }
                     $oneAr = $arName !== '' ? $arName : $imp['artist'];
+                    $oneNames = music_split_artists($oneAr);
+                    $oneArId = 0;
+                    if ($oneNames) {
+                        $fid = music_artist_id($dou, $oneNames[0]);
+                        if ($fid > 0) { $oneArId = $fid; }
+                    }
                     $oneAl = $alName !== '' ? $alName : $imp['album'];
-                    $oneArId = $oneAr !== '' ? music_artist_id($dou, $oneAr) : 0;
-                    $oneAlId = ($oneAl !== '' && $oneArId > 0) ? music_album_id($dou, $oneAl, $oneArId, $imp['cover']) : 0;
+                    $oneAlId = $oneAl !== '' ? music_album_bind($dou, $oneAl, $oneNames, $imp['cover']) : 0;
                     $oneCover = $cover !== '' ? $cover : $imp['cover'];
                     if ($oneCover === '' && $oneAlId > 0) {
                         $al = music_one($dou, "SELECT `cover` FROM `zd_music_album` WHERE `id` = " . (int)$oneAlId . " LIMIT 1");
@@ -160,12 +185,17 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
                     $onePlays = $isBatch ? 0 : $plays;
                     $oneGenre = $imp['genre'] !== '' ? $imp['genre'] : $genre;
 
-                    $ok = music_track_save($dou, 'add', 0, array(
+                    $tid = music_track_save($dou, 'add', 0, array(
                         'title' => $oneTitle, 'artist_id' => $oneArId, 'album_id' => $oneAlId,
                         'cover' => $oneCover, 'file' => $imp['file'], 'proxy' => $imp['proxy'],
                         'genre' => $oneGenre, 'mv' => $oneMv, 'duration' => $oneDur,
                         'lyrics' => $oneLyrics, 'play_count' => $onePlays,
                     ));
+                    if ($tid > 0 && $oneNames) {
+                        $oneArId = music_set_track_artists($dou, $tid, $oneNames);
+                        if ($oneArId > 0) { @$dou->query("UPDATE `zd_music_track` SET `artist_id`=" . (int)$oneArId . " WHERE `id`=" . (int)$tid); }
+                    }
+                    $ok = $tid > 0;
                     if ($ok) {
                         $okCount++;
                         if (count($firstNames) < 3) { $firstNames[] = $oneTitle; }
@@ -263,10 +293,12 @@ $size  = 30;
 $where = array('1=1');
 if ($kw !== '') {
     $like = "'%" . str_replace(array('\\', '%', '_'), array('\\\\', '\\%', '\\_'), $kw) . "%'";
-    $where[] = "`title` LIKE " . $like;
+    $where[] = "(`title` LIKE " . $like . " OR `id` IN (SELECT `track_id` FROM `zd_music_track_artist` "
+        . "WHERE `artist_id` IN (SELECT `id` FROM `zd_music_artist` WHERE `name` LIKE " . $like . ")))";
 }
 if ($arFlt > 0) {
-    $where[] = "`artist_id` = " . (int)$arFlt;
+    /* 多歌手：主歌手或任一关联歌手命中都算 */
+    $where[] = "(`artist_id` = " . (int)$arFlt . " OR `id` IN (SELECT `track_id` FROM `zd_music_track_artist` WHERE `artist_id` = " . (int)$arFlt . "))";
 }
 $whereSql = implode(' AND ', $where);
 
@@ -284,6 +316,20 @@ if ($tablesOk) {
 $editId  = isset($_GET['edit']) ? (int)$_GET['edit'] : 0;
 $editRow = ($editId > 0 && $tablesOk)
     ? music_one($dou, "SELECT * FROM `zd_music_track` WHERE `id` = " . (int)$editId . " LIMIT 1") : null;
+
+/* 当前页歌曲的歌手名（多歌手用 " / " 连接），用于列表显示与编辑回填 */
+$rowIds   = array();
+foreach ($rows as $r) { $rowIds[] = (int)$r['id']; }
+$rowArtistNames = $rowIds ? music_track_artist_names($dou, $rowIds) : array();
+$editArtistList = array();
+if ($editRow) {
+    $tmp = music_track_artist_names($dou, array((int)$editRow['id']));
+    if (isset($tmp[(int)$editRow['id']])) {
+        $editArtistList = explode(' / ', $tmp[(int)$editRow['id']]);
+    } elseif (isset($arName[(int)$editRow['artist_id']])) {
+        $editArtistList = array($arName[(int)$editRow['artist_id']]);
+    }
+}
 
 $data = array(
     "TabName" => array("TabName" => "歌曲管理"),
@@ -303,7 +349,7 @@ $dou->FormCreate($data);
     <div class="tab-panel fade in active" id="tab-music-track">
 
         <div class="page-header" style="margin-bottom:10px">
-            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-add-track-modal">＋ 新增歌曲</button>
+            <button type="button" class="btn btn-success btn-sm pull-right" data-toggle="modal" data-target="#qm-track-modal">＋ 新增歌曲</button>
             <h4 style="margin:0 0 8px">歌曲
                 <small style="color:#888">共 <?php echo (int)$total; ?> 首</small>
             </h4>
@@ -326,148 +372,80 @@ $dou->FormCreate($data);
             <a class="btn btn-default btn-sm" href="index.php?/music/musictrack">重置</a>
         </form>
 
-        <?php if ($editId > 0): ?>
-        <form method="post" action="index.php?/music/musictrack" enctype="multipart/form-data"
-              style="margin-bottom:14px;padding:12px;background:#fafbfd;border:1px solid #eef1f6;border-radius:6px">
-            <?php echo sm_csrf_field(); ?>
-            <input type="hidden" name="act" value="<?php echo $editId > 0 ? 'save' : 'add'; ?>">
-            <?php if ($editId > 0): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
-            <div class="form-inline">
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">歌曲名 *</label>
-                    <input type="text" class="form-control input-sm" name="title" style="width:220px" maxlength="120"
-                           value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">歌手（留空自动识别，不存在自动创建）</label>
-                    <input type="text" class="form-control input-sm" name="artist_name" list="qm-artist-list" style="width:180px"
-                           placeholder="如 林一叶" value="<?php echo h($editRow ? (isset($arName[$editRow['artist_id']]) ? $arName[$editRow['artist_id']] : '') : ''); ?>">
-                    <datalist id="qm-artist-list">
-                        <?php foreach ($artists as $a): ?><option value="<?php echo h($a['name']); ?>"></option><?php endforeach; ?>
-                    </datalist>
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">专辑（留空自动识别，不存在自动创建）</label>
-                    <input type="text" class="form-control input-sm" name="album_name" list="qm-album-list" style="width:200px"
-                           placeholder="如 城市微光" value="<?php echo h($editRow ? (isset($alName[$editRow['album_id']]) ? $alName[$editRow['album_id']] : '') : ''); ?>">
-                    <datalist id="qm-album-list">
-                        <?php foreach ($albums as $a): ?><option value="<?php echo h($a['name']); ?>"></option><?php endforeach; ?>
-                    </datalist>
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">时长（秒）</label>
-                    <input type="text" class="form-control input-sm" name="duration" style="width:80px"
-                           value="<?php echo (int)($editRow ? $editRow['duration'] : 0); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">播放次数</label>
-                    <input type="text" class="form-control input-sm" name="play_count" style="width:80px"
-                           value="<?php echo (int)($editRow ? $editRow['play_count'] : 0); ?>">
-                </div>
-            </div>
-            <div class="form-inline">
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">音频上传 *（可多选批量，原格式保存，单文件 ≤<?php echo round(music_audio_max() / 1048576); ?>MB）</label>
-                    <input type="file" name="audio_files[]" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.wma,.ape,.amr,.aiff,.aif,.wv,.mp2,.ac3,.mka,.mid,.midi" class="form-control input-sm" style="width:290px">
-                    <span style="display:block;font-size:11px;color:#aaa;margin-top:3px">
-                        支持一次选择多个音频批量导入；每个文件自动读取标签（歌名/歌手/专辑/流派/时长/内嵌封面），
-                        歌手、专辑不存在会自动创建并绑定。歌曲名只在单个文件时生效，批量以标签为准；
-                        flac/ogg 等原样播放，wma/ape 保留原文件并另存一份 mp3 仅用于浏览器播放。
-                    </span>
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">或音频地址</label>
-                    <input type="text" class="form-control input-sm" name="file" style="width:280px"
-                           placeholder="https://… 或 static/media/audio/x.mp3"
-                           value="<?php echo h($editRow ? $editRow['file'] : ''); ?>">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">封面上传</label>
-                    <input type="file" name="cover_file" accept="image/*" class="form-control input-sm" style="width:180px">
-                </div>
-                <div class="form-group" style="margin:0 10px 6px 0">
-                    <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">或封面地址</label>
-                    <input type="text" class="form-control input-sm" name="cover" style="width:230px"
-                           placeholder="https://… 或 static/media/cover/x.png"
-                           value="<?php echo h($editRow ? $editRow['cover'] : ''); ?>">
-                </div>
-            </div>
-            <div class="form-group" style="margin:6px 0 8px">
-                <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">MV 视频（mp4 / webm / mov / mkv 等，≤<?php echo round(music_video_max() / 1048576); ?>MB）</label>
-                <div class="form-inline">
-                    <input type="file" name="mv_file" accept="video/*,.mp4,.webm,.m4v,.mov,.mkv,.flv,.avi" class="form-control input-sm" style="width:260px;margin-right:8px">
-                    <input type="text" class="form-control input-sm" name="mv" style="width:300px" placeholder="或 MV 地址 https://… / static/media/video/x.mp4"
-                           value="<?php echo h($editRow && isset($editRow['mv']) ? $editRow['mv'] : ''); ?>">
-                    <?php if ($editRow && !empty($editRow['mv'])): ?>
-                    <label style="font-weight:normal;font-size:12px;margin-left:8px"><input type="checkbox" name="mv_del" value="1"> 删除现有 MV</label>
-                    <?php endif; ?>
-                </div>
-                <p class="help-block" style="color:#888;margin:4px 0 0">上传后前台播放器会出现「MV」按钮；mp4/webm 浏览器可直接播放，mkv/flv 等可能无法播放。</p>
-            </div>
-            <div class="form-group" style="margin:6px 0 8px">
-                <label style="display:block;font-size:12px;color:#888;margin-bottom:4px">歌词（LRC 格式，可上传 .lrc 文件或直接粘贴）</label>
-                <input type="file" name="lyrics_file" accept=".lrc,.txt,text/plain" class="form-control input-sm" style="width:260px;margin-bottom:6px">
-                <textarea class="form-control" name="lyrics" rows="4" style="max-width:820px;font-family:Consolas,monospace"><?php echo h($editRow ? $editRow['lyrics'] : ''); ?></textarea>
-                <p class="help-block" style="color:#888;margin:4px 0 0">上传 .lrc 会覆盖下方文本并自动转 UTF-8；支持 <code>[00:12.30]</code>、<code>[00:12.30][00:45.10]</code> 多时间标签与 <code>[mm:ss]</code> 简写，前台按时间轴滚动。</p>
-            </div>
-            <button type="submit" class="btn btn-<?php echo $editId > 0 ? 'primary' : 'success'; ?> btn-sm">
-                <?php echo $editId > 0 ? '保存修改' : '新增歌曲'; ?>
-            </button>
-            <?php if ($editId > 0): ?>
-            <a class="btn btn-default btn-sm" href="index.php?/music/musictrack">取消编辑</a>
-            <?php endif; ?>
-        </form>
-        <?php endif; ?>
-
-        <div class="modal fade" id="qm-add-track-modal" tabindex="-1" role="dialog" aria-labelledby="qm-add-track-title">
-            <div class="modal-dialog" role="document" style="width:820px;max-width:96%">
+<div class="modal fade" id="qm-track-modal" tabindex="-1" role="dialog" aria-labelledby="qm-track-modal-title">
+            <div class="modal-dialog" role="document" style="width:880px;max-width:96%">
                 <div class="modal-content">
-                    <form method="post" action="index.php?/music/musictrack" enctype="multipart/form-data">
+                    <form method="post" action="index.php?/music/musictrack" enctype="multipart/form-data" id="qm-track-form">
                         <?php echo sm_csrf_field(); ?>
-                        <input type="hidden" name="act" value="add">
+                        <input type="hidden" name="act" value="<?php echo $editRow ? 'save' : 'add'; ?>">
+                        <?php if ($editRow): ?><input type="hidden" name="id" value="<?php echo (int)$editId; ?>"><?php endif; ?>
                         <div class="modal-header">
                             <button type="button" class="close" data-dismiss="modal" aria-label="关闭"><span aria-hidden="true">&times;</span></button>
-                            <h4 class="modal-title" id="qm-add-track-title">新增歌曲</h4>
+                            <h4 class="modal-title" id="qm-track-modal-title"><?php echo $editRow ? '编辑歌曲' : '新增歌曲'; ?></h4>
                         </div>
                         <div class="modal-body">
                             <div class="row">
-                                <div class="col-sm-6">
+                                <div class="col-sm-5">
                                     <div class="form-group">
-                                        <label>歌曲名 <span style="color:#aaa;font-weight:normal">（留空自动读取标签）</span></label>
-                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="可留空，上传后自动识别">
+                                        <label>歌曲名 <span style="color:#aaa;font-weight:normal">（新增留空自动读标签）</span></label>
+                                        <input type="text" class="form-control" name="title" maxlength="120" placeholder="可留空，上传后自动识别"
+                                               value="<?php echo h($editRow ? $editRow['title'] : ''); ?>">
                                     </div>
                                 </div>
-                                <div class="col-sm-3">
+                                <div class="col-sm-7">
                                     <div class="form-group">
-                                        <label>歌手</label>
-                                        <input type="text" class="form-control" name="artist_name" list="qm-add-artist-list" maxlength="80" placeholder="留空自动识别">
-                                        <datalist id="qm-add-artist-list">
+                                        <label>歌手 <span style="color:#aaa;font-weight:normal">（可绑定多位，合唱请分别添加）</span></label>
+                                        <input type="hidden" name="artist_name" id="qm-track-artists" value="">
+                                        <div id="qm-track-artist-tags" style="min-height:34px;border:1px solid #ddd;border-radius:4px;padding:4px 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff"></div>
+                                        <div style="display:flex;gap:6px;margin-top:6px">
+                                            <input type="text" class="form-control" id="qm-track-artist-input" list="qm-track-artist-list"
+                                                   placeholder="输入歌手名后回车，或从列表选择" style="max-width:260px">
+                                            <button type="button" class="btn btn-default" id="qm-track-artist-add">添加</button>
+                                        </div>
+                                        <datalist id="qm-track-artist-list">
                                             <?php foreach ($artists as $a): ?><option value="<?php echo h($a['name']); ?>"></option><?php endforeach; ?>
                                         </datalist>
+                                        <p class="help-block" style="font-size:12px;margin:4px 0 0">例如「刘德华」「周杰伦」各添加一次，唱这首歌的两位歌手都会被绑定；不存在的歌手会自动创建。</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-sm-5">
+                                    <div class="form-group">
+                                        <label>专辑</label>
+                                        <input type="text" class="form-control" name="album_name" list="qm-track-album-list" maxlength="120" placeholder="留空自动识别"
+                                               value="<?php echo h($editRow && isset($alName[(int)$editRow['album_id']]) ? $alName[(int)$editRow['album_id']] : ''); ?>">
+                                        <datalist id="qm-track-album-list">
+                                            <?php foreach ($albums as $a): ?><option value="<?php echo h($a['name']); ?>"></option><?php endforeach; ?>
+                                        </datalist>
                                     </div>
                                 </div>
                                 <div class="col-sm-3">
                                     <div class="form-group">
-                                        <label>专辑</label>
-                                        <input type="text" class="form-control" name="album_name" list="qm-add-album-list" maxlength="120" placeholder="留空自动识别">
-                                        <datalist id="qm-add-album-list">
-                                            <?php foreach ($albums as $a): ?><option value="<?php echo h($a['name']); ?>"></option><?php endforeach; ?>
-                                        </datalist>
+                                        <label>时长（秒）</label>
+                                        <input type="text" class="form-control" name="duration" value="<?php echo (int)($editRow ? $editRow['duration'] : 0); ?>">
+                                    </div>
+                                </div>
+                                <div class="col-sm-4">
+                                    <div class="form-group">
+                                        <label>播放次数</label>
+                                        <input type="text" class="form-control" name="play_count" value="<?php echo (int)($editRow ? $editRow['play_count'] : 0); ?>">
                                     </div>
                                 </div>
                             </div>
                             <div class="row">
                                 <div class="col-sm-6">
                                     <div class="form-group">
-                                        <label>音频文件</label>
+                                        <label>音频文件 <span style="color:#aaa;font-weight:normal">（≤<?php echo round(music_audio_max() / 1048576); ?>MB，可多选批量）</span></label>
                                         <input type="file" name="audio_files[]" multiple accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.wma,.ape,.amr,.aiff,.aif,.wv,.mp2,.ac3,.mka,.mid,.midi" class="form-control">
-                                        <p class="help-block" style="font-size:12px;margin-bottom:0">可多选；自动读歌名/歌手/专辑/时长/内嵌封面，歌手和专辑不存在会自动创建。大文件建议用左侧菜单「歌曲上传」分片传。</p>
+                                        <p class="help-block" style="font-size:12px;margin:4px 0 0">编辑时可留空，留空表示不替换原音频；大文件建议用左侧「歌曲上传」分片传。</p>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>或音频地址</label>
-                                        <input type="text" class="form-control" name="file" placeholder="https://… 或 static/media/audio/x.mp3">
+                                        <input type="text" class="form-control" name="file" placeholder="https://… 或 static/media/audio/x.mp3"
+                                               value="<?php echo h($editRow ? $editRow['file'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
@@ -481,17 +459,39 @@ $dou->FormCreate($data);
                                 <div class="col-sm-6">
                                     <div class="form-group">
                                         <label>或封面地址</label>
-                                        <input type="text" class="form-control" name="cover" placeholder="https://… 或 static/media/cover/x.png">
+                                        <input type="text" class="form-control" name="cover" placeholder="https://… 或 static/media/cover/x.png"
+                                               value="<?php echo h($editRow ? $editRow['cover'] : ''); ?>">
                                     </div>
                                 </div>
                             </div>
-                            <div class="alert alert-info" style="margin-bottom:0;font-size:12px">
-                                不填歌曲名时使用音频标签里的歌名；标签也没有才用文件名。歌词、MV、播放次数可在新增完成后点「编辑」补充。
+                            <div class="row">
+                                <div class="col-sm-7">
+                                    <div class="form-group">
+                                        <label>MV 视频 <span style="color:#aaa;font-weight:normal">（≤<?php echo round(music_video_max() / 1048576); ?>MB）</span></label>
+                                        <input type="file" name="mv_file" accept="video/*,.mp4,.webm,.m4v,.mov,.mkv,.flv,.avi" class="form-control">
+                                    </div>
+                                </div>
+                                <div class="col-sm-5">
+                                    <div class="form-group">
+                                        <label>或 MV 地址</label>
+                                        <input type="text" class="form-control" name="mv" placeholder="https://… / static/media/video/x.mp4"
+                                               value="<?php echo h($editRow && isset($editRow['mv']) ? $editRow['mv'] : ''); ?>">
+                                        <?php if ($editRow && !empty($editRow['mv'])): ?>
+                                        <label style="font-weight:normal;font-size:12px;margin-top:6px;display:block"><input type="checkbox" name="mv_del" value="1"> 删除现有 MV</label>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>歌词 <span style="color:#aaa;font-weight:normal">（LRC 格式，可上传文件或直接粘贴）</span></label>
+                                <input type="file" name="lyrics_file" accept=".lrc,.txt,text/plain" class="form-control" style="margin-bottom:6px">
+                                <textarea class="form-control" name="lyrics" rows="4" style="font-family:Consolas,monospace"><?php echo h($editRow ? $editRow['lyrics'] : ''); ?></textarea>
+                                <p class="help-block" style="font-size:12px;margin:4px 0 0">上传 .lrc 会覆盖上方文本并自动转 UTF-8；支持 <code>[00:12.30]</code> 多时间标签。</p>
                             </div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
-                            <button type="submit" class="btn btn-success">新增歌曲</button>
+                            <button type="submit" class="btn btn-<?php echo $editRow ? 'primary' : 'success'; ?>"><?php echo $editRow ? '保存修改' : '新增歌曲'; ?></button>
                         </div>
                     </form>
                 </div>
@@ -529,7 +529,12 @@ $dou->FormCreate($data);
                     <?php if (trim((string)$row['lyrics']) !== ''): ?><span style="color:#31c27c;font-size:11px">（歌词）</span><?php endif; ?>
                     <?php if (isset($row['mv']) && trim((string)$row['mv']) !== ''): ?><span style="background:#31c27c;color:#fff;font-size:10px;border-radius:3px;padding:1px 4px;margin-left:4px">MV</span><?php endif; ?>
                 </td>
-                <td><?php echo isset($arName[(int)$row['artist_id']]) ? h($arName[(int)$row['artist_id']]) : '<span style="color:#c00">未指定</span>'; ?></td>
+                <td><?php
+                    $oneNames = isset($rowArtistNames[(int)$row['id']])
+                        ? $rowArtistNames[(int)$row['id']]
+                        : (isset($arName[(int)$row['artist_id']]) ? $arName[(int)$row['artist_id']] : '');
+                    echo $oneNames !== '' ? h($oneNames) : '<span style="color:#c00">未指定</span>';
+                ?></td>
                 <td><?php echo isset($alName[(int)$row['album_id']]) ? h($alName[(int)$row['album_id']]) : '—'; ?></td>
                 <td><?php echo h($music->dur($row['duration'])); ?></td>
                 <td><?php echo (int)$row['play_count']; ?></td>
@@ -590,9 +595,92 @@ function qmTrackBatchConfirm() {
 })();
 (function () {
     /* 后台 #wrapper 带 transform/overflow，Bootstrap 弹窗放 body 下才不会偏移或被裁切 */
-    var modal = document.getElementById('qm-add-track-modal');
+    var modal = document.getElementById('qm-track-modal');
     if (modal && modal.parentNode !== document.body) {
         document.body.appendChild(modal);
     }
+    <?php if ($editRow): ?>
+    /* 自动弹出：后台脚本在页面底部才加载 jQuery，这里等它就绪再 show */
+    (function () {
+        var tries = 0;
+        function qmShowModal() {
+            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.modal) {
+                window.jQuery('#qm-track-modal').modal('show');
+                return;
+            }
+            if (++tries > 200) { return; }
+            setTimeout(qmShowModal, 30);
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', qmShowModal);
+        } else {
+            qmShowModal();
+        }
+    })();
+    <?php endif; ?>
+})();
+/* 多歌手标签输入：把多位歌手拼成 "A,B" 放到隐藏字段 */
+(function () {
+    var hidden = document.getElementById('qm-track-artists');
+    var box    = document.getElementById('qm-track-artist-tags');
+    var input  = document.getElementById('qm-track-artist-input');
+    var addBtn = document.getElementById('qm-track-artist-add');
+    if (!hidden || !box || !input) { return; }
+
+    var initial = <?php echo json_encode($editArtistList, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    var names = [];
+    for (var i = 0; i < initial.length; i++) {
+        var n = String(initial[i] || '').trim();
+        if (n && names.indexOf(n) < 0) { names.push(n); }
+    }
+
+    function sync() {
+        hidden.value = names.join(',');
+    }
+    function render() {
+        box.innerHTML = '';
+        if (!names.length) {
+            var tip = document.createElement('span');
+            tip.style.color = '#aaa';
+            tip.style.fontSize = '12px';
+            tip.textContent = '未选择歌手（留空则自动读取音频标签）';
+            box.appendChild(tip);
+        }
+        names.forEach(function (n, idx) {
+            var chip = document.createElement('span');
+            chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:#eef4ff;color:#1d4fd8;border-radius:12px;padding:2px 8px;font-size:12px';
+            chip.appendChild(document.createTextNode(n));
+            var x = document.createElement('a');
+            x.href = 'javascript:;';
+            x.textContent = '×';
+            x.style.cssText = 'color:#7a8aa8;text-decoration:none;font-size:13px';
+            x.onclick = function () { names.splice(idx, 1); render(); };
+            chip.appendChild(x);
+            box.appendChild(chip);
+        });
+        sync();
+    }
+    function addName() {
+        var v = String(input.value || '').trim();
+        if (!v) { return; }
+        /* 粘贴「刘德华,周杰伦」这种也能一次拆开 */
+        var parts = v.split(/[,，、\/&＆;；|]+/);
+        parts.forEach(function (p) {
+            p = String(p).replace(/\s*(feat\.?|ft\.?)\s*/i, '').trim();
+            if (p && names.indexOf(p) < 0 && names.length < 10) { names.push(p); }
+        });
+        input.value = '';
+        render();
+    }
+    addBtn && addBtn.addEventListener('click', addName);
+    input.addEventListener('keydown', function (e) {
+        if (e.which === 13) { e.preventDefault(); addName(); }
+    });
+    input.addEventListener('change', function () {
+        if (input.value && document.querySelector('#qm-track-artist-list')) { addName(); }
+    });
+    var form = document.getElementById('qm-track-form');
+    form && form.addEventListener('submit', sync);
+    render();
 })();
 </script>

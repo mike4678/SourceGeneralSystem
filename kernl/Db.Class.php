@@ -72,6 +72,10 @@ class Db
         $query = @mysqli_query($this->link, $sql);
         if ($query === false) {
             $this->error_msg = mysqli_error($this->link);
+        } elseif (class_exists('Cache', false) && stripos($sql, 'zd_system_setting') !== false
+            && preg_match('/^\s*(UPDATE|INSERT|REPLACE|DELETE|TRUNCATE)\b/i', $sql)) {
+            /* 系统设置一改，整表缓存立刻失效（后台各种设置页、模板安装、升级程序都走这里） */
+            Cache::forgetSettings();
         }
         return $query;
     }

@@ -117,9 +117,8 @@ while ($res && ($row = $dou->fetch_array($res))) {
 
 <h4 style="margin:0 0 10px">访问控制</h4>
 <p class="help-block" style="color:#888;margin:0 0 16px">
-    限制哪些网址可以访问<b>后台管理系统</b>（<code>/admin</code>）。选择“仅指定网址”后，不在白名单内的域名访问后台会返回
+    限制哪些网址可以访问本系统。选择“仅指定网址”后，不在白名单内的域名统一返回
     <code>/host_blocked.php</code>「请求被拦截」页面，并记录到拦截日志。<br>
-    前台查询中心、软件管家等页面不受此项限制。<br>
     支持每行一个域名，也支持 <code>*.example.com</code> 通配子域名、<code>example.com:81</code> 指定端口。
     本机地址（localhost / 127.0.0.1）始终放行。
 </p>
@@ -130,7 +129,7 @@ while ($res && ($row = $dou->fetch_array($res))) {
 </div>
 
 <div class="panel panel-default">
-    <div class="panel-heading">后台访问范围</div>
+    <div class="panel-heading">访问范围</div>
     <div class="panel-body">
         <form method="post" class="form-horizontal">
             <?php echo sm_csrf_field(); ?>
@@ -140,11 +139,11 @@ while ($res && ($row = $dou->fetch_array($res))) {
                 <div class="col-sm-10">
                     <label class="radio-inline">
                         <input type="radio" name="host_mode" value="all" <?php echo $mode === 'all' ? 'checked' : ''; ?>>
-                        允许任意网址访问后台
+                        允许任意网址访问
                     </label>
                     <label class="radio-inline">
                         <input type="radio" name="host_mode" value="white" <?php echo $mode === 'white' ? 'checked' : ''; ?>>
-                        仅允许指定网址访问后台
+                        仅允许指定网址
                     </label>
                     <p class="help-block" style="margin:6px 0 0;color:#888">
                         选择“仅允许指定网址”时，下面的白名单才会生效；切换为“任意网址”不会删除名单，方便以后再次启用。

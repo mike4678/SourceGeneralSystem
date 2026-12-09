@@ -16,6 +16,15 @@ class System extends Db
 	//系统设置表信息
 	/* ---------------------------------------------------- */
 	function Info($data) {
+		// 系统设置整表缓存（Redis/文件），命中时不查库；设置被修改时由 Db 层自动失效
+		if (class_exists('Cache', false)) {
+			$all = Cache::settings($this);
+			$key = (string)$data;
+			if (array_key_exists($key, $all)) {
+				return $all[$key];
+			}
+			return '';
+		}
 		// 使用参数化查询
 		$key = $data; // 确保 $key 已定义
 		$stmt = $this->prepare("SELECT `value` FROM `zd_system_setting` WHERE `vars` = ?");

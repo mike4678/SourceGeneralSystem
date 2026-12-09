@@ -1,9 +1,16 @@
 {
     "ok": true,
-    "version": "0.0.0",
-    "latest": "0.0.0",
-    "package": "",
-    "notes": "更新中心还没有发布系统版本",
+    "version": "1.0.12",
+    "new_version": "1.0.12",
+    "latest": "1.0.12",
+    "package": "download.php?type=system&code=source&version=1.0.12",
+    "download_url": "download.php?type=system&code=source&version=1.0.12",
+    "notes": "一、本次更新做什么\r\n1. 通用后台「系统 → 缓存与Redis」新增两处设置：\r\n   - 模板页面缓存：开 / 关（默认开）\r\n   - 页面缓存时长：秒（默认 120，可填 10～3600）\r\n2. 缓存一旦启用（Redis 可用就用 Redis，连不上自动用文件缓存），\r\n   所有前台模板的整页 HTML 全部自动接入缓存，无需改任何一个模板的代码。\r\n   已验证：默认首页、qqmusic、searchcenter、网址导航，\r\n   以及模板自己的独立入口（如 /template/qqmusic/page.php?act=album&id=xxx）。\r\n\r\n二、带来的效果（实测，本机 nginx + PHP 7.3.4）\r\n- 首次访问：响应头 X-SC-Page-Cache: MISS，正常渲染并写入缓存\r\n- 再次访问：响应头 X-SC-Page-Cache: HIT，直接输出缓存，跳过模板渲染与数据库查询\r\n- 音乐站首页 54316 字节页面：0.92s → 0.19s\r\n- 网址导航首页 74989 字节页面：0.46s → 0.35s，两次取回内容 SHA256 完全一致\r\n- 搜索中心带参数页（?kw=xxx）按参数分别缓存，不同参数互不串页\r\n\r\n三、什么不会被缓存（避免踩坑）\r\n- 后台 /admin/ 全部分页、安装页、登录页\r\n- 任何 POST 请求\r\n- 已登录后台的账号浏览前台（保持实时，不会看到旧内容）\r\n- JSON / XML / JS 接口（如 page.php?act=api_xxx）、图片与附件输出、跳转响应\r\n- 空页、报错页（状态码 ≥400 或页面含“模板渲染失败”等错误占位）\r\n- ResponseEntity 中的 Set-Cookie 不受影响，缓存只存 HTML 正文\r\n\r\n四、改了哪些文件（覆盖即可，不涉及数据库结构变更）\r\n1. kernl/Cache.Class.php\r\n   - 新增 page_cache / page_cache_ttl 两个配置项读取\r\n   - 新增 pageCacheEnabled()、pageTtl() 两个方法\r\n   - flush() 改为循环清理：单轮 SCAN 上限 1 万个键，循环清到扫不到为止\r\n     （页面缓存会按 URL 生成大量键，原来一次清不干净）\r\n2. kernl/Init.php\r\n   - 新增整页缓存：因为 Init.php 被所有入口引用，\r\n     所以根 index.php、模板目录下任意入口脚本都自动生效，模板零改动\r\n   - 命中直接输出并结束；未命中用输出缓冲，页面正常结束时写入\r\n   - 后台保存后自动清空前台页面缓存：\r\n     只在已登录 + POST + 非上传/分片/接口脚本时触发，\r\n     且 3 秒内重复保存只清一次，避免分片上传把缓存反复清空拖慢后台\r\n3. kernl/RedisClient.class.php\r\n   - 写命令改为循环写满：整页 HTML 体积大，单次 fwrite 可能短写导致缓存内容被截断\r\n4. admin/system/cache.php\r\n   - 新增「模板页面缓存」开关与「页面缓存时长」输入\r\n   - 保存时一并写入，保存后立即清缓存，无需重启\r\n   - 页面顶部说明改为：所有前台模板的整页缓存统一在这里控制",
+    "changelog": "一、本次更新做什么\r\n1. 通用后台「系统 → 缓存与Redis」新增两处设置：\r\n   - 模板页面缓存：开 / 关（默认开）\r\n   - 页面缓存时长：秒（默认 120，可填 10～3600）\r\n2. 缓存一旦启用（Redis 可用就用 Redis，连不上自动用文件缓存），\r\n   所有前台模板的整页 HTML 全部自动接入缓存，无需改任何一个模板的代码。\r\n   已验证：默认首页、qqmusic、searchcenter、网址导航，\r\n   以及模板自己的独立入口（如 /template/qqmusic/page.php?act=album&id=xxx）。\r\n\r\n二、带来的效果（实测，本机 nginx + PHP 7.3.4）\r\n- 首次访问：响应头 X-SC-Page-Cache: MISS，正常渲染并写入缓存\r\n- 再次访问：响应头 X-SC-Page-Cache: HIT，直接输出缓存，跳过模板渲染与数据库查询\r\n- 音乐站首页 54316 字节页面：0.92s → 0.19s\r\n- 网址导航首页 74989 字节页面：0.46s → 0.35s，两次取回内容 SHA256 完全一致\r\n- 搜索中心带参数页（?kw=xxx）按参数分别缓存，不同参数互不串页\r\n\r\n三、什么不会被缓存（避免踩坑）\r\n- 后台 /admin/ 全部分页、安装页、登录页\r\n- 任何 POST 请求\r\n- 已登录后台的账号浏览前台（保持实时，不会看到旧内容）\r\n- JSON / XML / JS 接口（如 page.php?act=api_xxx）、图片与附件输出、跳转响应\r\n- 空页、报错页（状态码 ≥400 或页面含“模板渲染失败”等错误占位）\r\n- ResponseEntity 中的 Set-Cookie 不受影响，缓存只存 HTML 正文\r\n\r\n四、改了哪些文件（覆盖即可，不涉及数据库结构变更）\r\n1. kernl/Cache.Class.php\r\n   - 新增 page_cache / page_cache_ttl 两个配置项读取\r\n   - 新增 pageCacheEnabled()、pageTtl() 两个方法\r\n   - flush() 改为循环清理：单轮 SCAN 上限 1 万个键，循环清到扫不到为止\r\n     （页面缓存会按 URL 生成大量键，原来一次清不干净）\r\n2. kernl/Init.php\r\n   - 新增整页缓存：因为 Init.php 被所有入口引用，\r\n     所以根 index.php、模板目录下任意入口脚本都自动生效，模板零改动\r\n   - 命中直接输出并结束；未命中用输出缓冲，页面正常结束时写入\r\n   - 后台保存后自动清空前台页面缓存：\r\n     只在已登录 + POST + 非上传/分片/接口脚本时触发，\r\n     且 3 秒内重复保存只清一次，避免分片上传把缓存反复清空拖慢后台\r\n3. kernl/RedisClient.class.php\r\n   - 写命令改为循环写满：整页 HTML 体积大，单次 fwrite 可能短写导致缓存内容被截断\r\n4. admin/system/cache.php\r\n   - 新增「模板页面缓存」开关与「页面缓存时长」输入\r\n   - 保存时一并写入，保存后立即清缓存，无需重启\r\n   - 页面顶部说明改为：所有前台模板的整页缓存统一在这里控制",
+    "md5": "eefe48833a12aff2d972cd7bcf4c4bc8",
+    "sha256": "11fcd4d8617cbd047e3e8ef0c99cd0ea7046532ba1018054e520a8ba7a5d2f33",
+    "size": 24442,
     "force": false,
-    "release_date": ""
+    "required": false,
+    "release_date": "2026-12-09"
 }

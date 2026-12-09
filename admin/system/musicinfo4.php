@@ -5,6 +5,11 @@
  * ---------------------------------------------------- */
 require __DIR__ . '/_musiccommon.inc.php';
 
+/* 兼容旧库：部分线上库的菜单仍指向旧文件名，打开站点设置时顺手纠正（幂等） */
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musicartist4.php' WHERE `t_e`='music' AND `m_e`='musicartist'");
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musicalbum4.php' WHERE `t_e`='music' AND `m_e`='musicalbum'");
+$dou->query("UPDATE `zd_adminlist` SET `page`='system/musiccomment2.php' WHERE `t_e`='music' AND `m_e`='musiccomment'");
+
 $notice     = '';
 $noticeType = 'success';
 $errors     = array();
